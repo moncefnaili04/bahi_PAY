@@ -1,0 +1,84 @@
+﻿/* ===========================================
+   Production & Payroll Tracker - Base (RTL)
+   =========================================== */
+:root {
+  --bg: #F3F7F6;
+  --bg-warm: #F2F7F5;
+  --surface: #FFFFFF;
+  --surface-alt: #FBFCFC;
+  --ink: #1E2D2D;
+  --ink-muted: #5E7070;
+  --ink-soft: #7C8C8C;
+  --line: #DEE8E6;
+  --line-light: #EAF0EF;
+  --teal: #1F7A6A;
+  --teal-dark: #176355;
+  --teal-pale: #E8F4F1;
+  --teal-pale-2: #DCEDEA;
+  --amber: #D39A2A;
+  --amber-pale: #FBF4E2;
+  --blue: #3A7CA5;
+  --blue-pale: #EAF2F7;
+  --rose: #CB6A5A;
+  --rose-pale: #FBEAE8;
+  --green: #27966A;
+  --green-pale: #EAF6F1;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --radius-xs: 10px;
+  --shadow: 0 1px 2px rgba(31,45,45,0.04), 0 10px 24px rgba(31,45,45,0.04);
+  --shadow-lg: 0 18px 46px rgba(31,45,45,0.12), 0 2px 6px rgba(31,45,45,0.04);
+  --transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; scroll-behavior: smooth; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body {
+  margin: 0;
+  direction: rtl;
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background-color: #E8EEEA;
+  background-image:
+    radial-gradient(1000px 620px at 100% -10%, rgba(31,122,106,0.18), transparent 60%),
+    radial-gradient(820px 520px at -5% 12%, rgba(58,124,165,0.13), transparent 58%),
+    radial-gradient(700px 460px at 70% 105%, rgba(211,154,42,0.11), transparent 60%),
+    linear-gradient(150deg, #F2F6F3 0%, #E6EDE8 46%, #D9E4DF 100%);
+  background-attachment: fixed;
+  min-height: 100vh;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(31,45,45,0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+  opacity: 0.55;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+table { border-collapse: collapse; width: 100%; }
+img, svg { display: block; }
+p, h1, h2, h3, h4, h5, h6 { margin: 0; }
+
+.bg-shape { position: fixed; border-radius: 999px; filter: blur(2px); pointer-events: none; z-index: 0; }
+.bg-shape-a { width: 460px; height: 460px; top: -140px; left: -120px; background: radial-gradient(circle at 30% 30%, rgba(31,122,106,0.20), rgba(31,122,106,0.05) 60%, transparent 72%); opacity: .75; }
+.bg-shape-b { width: 380px; height: 380px; bottom: 4%; right: -100px; background: radial-gradient(circle at 30% 30%, rgba(211,154,42,0.18), rgba(211,154,42,0.04) 60%, transparent 74%); opacity: .75; }
+
+.app-view { position: relative; z-index: 1; }
+.muted-note { color: var(--ink-soft); font-size: 0.85rem; }
+
+:focus-visible { outline: 2px solid #9FCFC3; outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D5DEDC; border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #B9C7C4; border: 2px solid transparent; background-clip: padding-box; }

@@ -1,0 +1,28 @@
+﻿/* Print styles (A4) */
+@media print {
+  body { background: #fff !important; }
+  body::before { display: none !important; }
+  .bg-shape, .topbar, .admin-sidebar, .admin-sidebar-overlay, .toast-container, .no-print, .modal, .report-controls, .admin-topbar, .mobile-menu-btn, .page-head-meta, .login-view { display: none !important; }
+  .admin-shell { display: block; }
+  .admin-main-wrap { background: #fff; }
+  .admin-main { padding: 0; margin: 0; max-width: none; }
+  .admin-page { display: none !important; }
+  #admin-page-reports { display: block !important; }
+  .report-paper { margin: 0; border: none; box-shadow: none; padding: 0; border-radius: 0; }
+  .table-wrap { overflow: visible !important; }
+  .table, .table-compact { min-width: 0 !important; width: 100% !important; }
+  .table th, .table td { padding: 8px 8px; font-size: 11px; white-space: normal; }
+  .report-stat-value { font-size: 1.05rem; }
+
+  /* worker statement print mode */
+  body.print-worker-statement .admin-view,
+  body.print-worker-statement #adminView { display: none !important; }
+  body.print-worker-statement #workerView { display: block !important; }
+  body.print-worker-statement .page-wrap > :not(#workerStatementPanel) { display: none !important; }
+  body.print-worker-statement .page-head { display: none !important; }
+  body.print-worker-statement #workerStatementPanel { display: block !important; margin: 0 !important; border: none !important; box-shadow: none !important; }
+  body.print-worker-statement #workerStatementPanel .panel-header { display: none !important; }
+  body.print-worker-statement #workerStatementPanel .panel-body { padding: 0 !important; }
+  body.print-worker-statement .worker-statement-paper { margin: 0; border: none; box-shadow: none; padding: 0; border-radius: 0; }
+  @page { margin: 12mm; }
+}

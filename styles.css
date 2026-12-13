@@ -1,0 +1,10 @@
+﻿/* Main stylesheet entry. Edit the part you need:
+   - css/base.css        : colors, fonts, background, resets
+   - css/components.css  : buttons, forms, panels, tables, modals, badges, toast
+   - css/layout.css      : login/worker/admin layout, filters, report, responsive
+   - css/print.css       : print/PDF rules
+*/
+@import url("./css/base.css");
+@import url("./css/components.css");
+@import url("./css/layout.css");
+@import url("./css/print.css");

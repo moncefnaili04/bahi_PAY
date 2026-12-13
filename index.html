@@ -1,0 +1,549 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BAHI PAY — منصة تتبع الإنتاج والأجور</title>
+  <meta name="description" content="BAHI PAY — منصة محلية لتسجيل إنتاج العمال والأجور والمصروف والطباعة" />
+  <meta name="theme-color" content="#071714" />
+  <link rel="icon" type="image/png" href="assets/logo-mark.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-shape bg-shape-a" aria-hidden="true"></div>
+  <div class="bg-shape bg-shape-b" aria-hidden="true"></div>
+
+  <!-- LOGIN -->
+  <div id="loginView" class="login-view">
+    <div class="login-glow" aria-hidden="true"></div>
+    <div class="login-shell">
+      <div class="login-hero">
+        <img class="login-logo" src="assets/logo-banner.png" alt="شعار BAHI PAY" />
+        <h1 class="login-brand-name">BAHI <span>PAY</span></h1>
+        <p class="login-brand-tag">منصة تتبع الإنتاج والأجور والمصروف — سجّل، احسب، واطبع بسهولة</p>
+      </div>
+
+      <div class="login-single">
+        <div class="panel login-card">
+          <div class="panel-header">
+            <div>
+              <p class="panel-kicker">تسجيل الدخول</p>
+              <h2 class="panel-title">بوابة الدخول</h2>
+            </div>
+            <div class="panel-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M16 21v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1" stroke="currentColor" stroke-width="1.7"/><circle cx="9.5" cy="7.5" r="3.2" stroke="currentColor" stroke-width="1.7"/></svg></div>
+          </div>
+          <div class="panel-body">
+            <label class="field"><span>اسم المستخدم</span><input id="loginUser" class="input" type="text" placeholder="اسم المستخدم" autocomplete="username" dir="auto" /></label>
+            <label class="field login-field-gap"><span>كلمة المرور / رمز الدخول</span><input id="loginPass" class="input" type="password" placeholder="كلمة المرور أو رمز الدخول" autocomplete="current-password" /></label>
+            <div id="loginError" class="form-error" style="margin-top:12px;"></div>
+            <div style="margin-top:16px;"><button id="loginBtn" class="btn btn-primary btn-block" type="button">تسجيل الدخول</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORKER VIEW -->
+  <div id="workerView" class="app-view" style="display:none;">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="topbar-mark" aria-hidden="true"><img src="assets/logo-mark.png" alt="" /></div>
+          <div><p class="topbar-title">BAHI PAY</p><p class="topbar-sub">واجهة العامل</p></div>
+        </div>
+        <div class="topbar-actions">
+          <span class="user-chip"><span class="user-chip-dot"></span><span id="workerWelcome">مرحباً</span></span>
+          <button id="workerLogoutBtn" class="btn btn-ghost btn-sm" type="button">خروج</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="page-wrap">
+      <div class="page-head">
+        <div>
+          <p class="page-kicker">مساحة العامل</p>
+          <h1 class="page-title">تسجيل الإنتاج والمتابعة</h1>
+          <p class="page-sub">سجّل ما أنجزته اليوم. السعر والإجمالي يُحسبان تلقائياً حسب تسعيرة المدير.</p>
+        </div>
+        <div class="page-head-meta"><span id="workerDateBadge" class="date-badge"></span></div>
+      </div>
+
+      <div class="stats-grid stats-grid-5">
+        <div class="stat-card"><div class="stat-icon stat-icon-teal"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3v18M5 7h10a3 3 0 1 1 0 6H8a3 3 0 1 0 0 6h11" stroke="currentColor" stroke-width="1.7"/></svg></div><div><p class="stat-label">إجمالي المستحق</p><p class="stat-value" id="workerStatEarned">0</p></div></div>
+        <div class="stat-card"><div class="stat-icon stat-icon-amber"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 7h10v10H7z" stroke="currentColor" stroke-width="1.7"/><path d="M9 11h6M9 14h4" stroke="currentColor" stroke-width="1.7"/></svg></div><div><p class="stat-label">المصروف/السلفة</p><p class="stat-value" id="workerStatAdvance">0</p></div></div>
+        <div class="stat-card"><div class="stat-icon stat-icon-green"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m5 12 4 4 10-9" stroke="currentColor" stroke-width="1.8"/></svg></div><div><p class="stat-label">المدفوع (راتب)</p><p class="stat-value" id="workerStatPaid">0</p></div></div>
+        <div class="stat-card"><div class="stat-icon stat-icon-rose"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 8h12M6 12h12M6 16h8" stroke="currentColor" stroke-width="1.7"/></svg></div><div><p class="stat-label">المتبقي</p><p class="stat-value" id="workerStatBalance">0</p></div></div>
+        <div class="stat-card"><div class="stat-icon stat-icon-blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="1.7"/></svg></div><div><p class="stat-label">إنتاج اليوم</p><p class="stat-value" id="workerStatToday">0</p></div></div>
+      </div>
+
+      <div class="content-grid content-grid-main">
+        <div class="panel">
+          <div class="panel-header"><div><p class="panel-kicker">تسجيل جديد</p><h2 class="panel-title">إضافة عمل منجز</h2><p class="panel-sub">اختر الخدمة والنوع والصنف ثم أدخل الكمية.</p></div></div>
+          <div class="panel-body">
+            <form id="workEntryForm" class="form-grid" novalidate>
+              <label class="field"><span>التاريخ</span><input id="workDate" type="date" class="input" /></label>
+              <label class="field"><span>الخدمة</span><select id="workService" class="input"><option value="">— اختر الخدمة —</option></select></label>
+              <label class="field"><span>النوع</span><select id="workType" class="input"><option value="">— اختر النوع —</option></select></label>
+              <label class="field"><span>الصنف</span><select id="workSize" class="input"><option value="">— اختر الصنف —</option></select></label>
+              <label class="field"><span>الكمية (عدد الوحدات)</span><input id="workQty" type="number" min="0" step="1" class="input" placeholder="مثال: 24" /></label>
+              <label class="field field-span-2"><span>ملاحظة (اختياري)</span><input id="workNote" type="text" class="input" placeholder="أي ملاحظة..." /></label>
+              <div class="calc-box calc-box-full">
+                <div class="calc-row"><span>سعر الوحدة</span><strong id="workUnitPrice">0</strong></div>
+                <div class="calc-row calc-row-total"><span>الإجمالي المستحق</span><strong id="workTotal">0</strong></div>
+                <p id="workPreviewNote" class="calc-note">اختر الخدمة والكمية ليتم حساب المبلغ.</p>
+              </div>
+              <div id="workFormError" class="form-error form-error-full"></div>
+              <div class="form-actions form-actions-full"><button type="submit" class="btn btn-primary">حفظ التسجيل</button></div>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><div><p class="panel-kicker">ملخص</p><h2 class="panel-title">إجمالي الخدمات (حسب الصنف)</h2></div></div>
+          <div class="panel-body panel-body-flush">
+            <div class="table-wrap">
+              <table class="table table-compact">
+                <thead><tr><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr></thead>
+                <tbody id="workerServiceSummaryBody"></tbody>
+              </table>
+            </div>
+            <div id="workerServiceSummaryEmpty" class="empty-state small"><p>لا توجد تسجيلات بعد.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;">
+        <div class="panel-header"><div><p class="panel-kicker">السجل</p><h2 class="panel-title">آخر التسجيلات</h2><p class="panel-sub">يمكنك تعديل أو حذف تسجيلك إذا أخطأت.</p></div></div>
+        <div class="panel-body panel-body-flush">
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>التاريخ</th><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>ملاحظة</th><th>إجراء</th></tr></thead>
+              <tbody id="workerHistoryBody"></tbody>
+            </table>
+          </div>
+          <div id="workerHistoryEmpty" class="empty-state"><p>لا توجد أي تسجيلات بعد.</p></div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;" id="workerStatementPanel">
+        <div class="panel-header">
+          <div>
+            <p class="panel-kicker">حساب العامل</p>
+            <h2 class="panel-title">فاتورة / كشف حساب العامل</h2>
+            <p class="panel-sub">اطبع هذا الكشف وأعطه للمعلّم/المدير للمحاسبة. (الخصم يشمل المصروف/السلفة).</p>
+          </div>
+          <div class="panel-header-actions no-print">
+            <button id="workerAddAdvanceBtn" class="btn btn-ghost btn-sm" type="button">+ إضافة مصروف</button>
+            <button id="workerStatementPrintBtn" class="btn btn-primary btn-sm" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 8V3h10v5M7 17h10v4H7v-4Z" stroke="currentColor" stroke-width="1.7"/><path d="M7 14H5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-2" stroke="currentColor" stroke-width="1.7"/></svg>
+              <span>طباعة / PDF</span>
+            </button>
+          </div>
+        </div>
+        <div class="panel-body no-print">
+          <div class="filters-row filters-row-compact">
+            <label class="field"><span>من تاريخ</span><input type="date" id="workerStatementFrom" class="input" /></label>
+            <label class="field"><span>إلى تاريخ</span><input type="date" id="workerStatementTo" class="input" /></label>
+            <div class="field filter-actions"><span>&nbsp;</span><div class="filter-btns"><button id="workerStatementThisMonthBtn" class="btn btn-ghost btn-sm" type="button">هذا الشهر</button><button id="workerStatementAllBtn" class="btn btn-ghost btn-sm" type="button">الكل</button></div></div>
+          </div>
+        </div>
+        <div class="panel-body" style="padding-top:0;">
+          <div class="report-paper worker-statement-paper" id="workerStatementPaper">
+            <div class="report-paper-head">
+              <div>
+                <p class="report-kicker">كشف حساب عامل</p>
+                <h2 class="report-title" id="wsCompanyName">شركتي</h2>
+                <p class="report-meta" id="wsMetaLine"></p>
+              </div>
+              <div class="report-paper-head-left">
+                <p class="report-generated-label">تاريخ الإصدار</p>
+                <p class="report-generated-value" id="wsGeneratedAt"></p>
+              </div>
+            </div>
+            <div class="report-stats">
+              <div class="report-stat"><span class="report-stat-label">إجمالي المستحق</span><strong class="report-stat-value" id="wsEarned">0</strong></div>
+              <div class="report-stat"><span class="report-stat-label">المصروف/السلفة</span><strong class="report-stat-value" id="wsAdvances">0</strong></div>
+              <div class="report-stat"><span class="report-stat-label">المدفوع</span><strong class="report-stat-value" id="wsPaid">0</strong></div>
+              <div class="report-stat"><span class="report-stat-label">المتبقي للدفع</span><strong class="report-stat-value" id="wsBalance">0</strong></div>
+            </div>
+            <div class="report-section">
+              <h3 class="report-section-title">ملخص الخدمات حسب النوع والصنف</h3>
+              <div class="table-wrap"><table class="table table-compact"><thead><tr><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr></thead><tbody id="wsSummaryBody"></tbody></table></div>
+              <div id="wsSummaryEmpty" class="empty-state small"><p>لا توجد بيانات.</p></div>
+            </div>
+            <div class="report-section">
+              <h3 class="report-section-title">تفصيل العمل</h3>
+              <div class="table-wrap"><table class="table table-compact"><thead><tr><th>التاريخ</th><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>ملاحظة</th></tr></thead><tbody id="wsDetailsBody"></tbody></table></div>
+              <div id="wsDetailsEmpty" class="empty-state small"><p>لا توجد تسجيلات.</p></div>
+            </div>
+            <div class="report-section">
+              <h3 class="report-section-title">المصروف/السلفة والدفعات</h3>
+              <div class="table-wrap"><table class="table table-compact"><thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="wsAdvancesBody"></tbody></table></div>
+              <div id="wsAdvancesEmpty" class="empty-state small"><p>لا توجد مصروفات أو دفعات.</p></div>
+            </div>
+            <div class="signature-row">
+              <div class="signature-box"><span>توقيع العامل</span><div class="signature-line"></div></div>
+              <div class="signature-box"><span>توقيع المستلم/المدير</span><div class="signature-line"></div></div>
+            </div>
+            <div class="report-footer"><p>هذا الكشف مرجع للمحاسبة. الرصيد المتبقي = إجمالي المستحق - المصروف/السلفة - المدفوع.</p></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ADMIN VIEW -->
+  <div id="adminView" class="app-view" style="display:none;">
+    <div class="admin-shell">
+      <aside class="admin-sidebar" id="adminSidebar">
+        <div class="admin-sidebar-brand">
+          <div class="topbar-mark" aria-hidden="true"><img src="assets/logo-mark.png" alt="" /></div>
+          <div><p class="admin-brand-name">BAHI PAY</p><p class="admin-brand-sub">لوحة المدير — الإنتاج والأجور</p></div>
+        </div>
+        <nav class="admin-nav">
+          <button class="side-nav-item active" data-admin-page="dashboard" type="button"><span class="side-nav-icon">⌂</span><span>لوحة التحكم</span></button>
+          <button class="side-nav-item" data-admin-page="workers" type="button"><span class="side-nav-icon">👤</span><span>العمال</span></button>
+          <button class="side-nav-item" data-admin-page="services" type="button"><span class="side-nav-icon">⚙</span><span>الخدمات والأسعار</span></button>
+          <button class="side-nav-item" data-admin-page="worklog" type="button"><span class="side-nav-icon">🧾</span><span>سجل العمل</span></button>
+          <button class="side-nav-item" data-admin-page="reports" type="button"><span class="side-nav-icon">📊</span><span>التقارير</span></button>
+          <button class="side-nav-item" data-admin-page="payments" type="button"><span class="side-nav-icon">💰</span><span>المدفوعات والمصروف</span></button>
+          <button class="side-nav-item" data-admin-page="settings" type="button"><span class="side-nav-icon">🔧</span><span>الإعدادات</span></button>
+        </nav>
+        <div class="admin-sidebar-foot"><button id="adminLogoutBtn" class="btn btn-ghost btn-block" type="button">تسجيل الخروج</button></div>
+      </aside>
+      <div id="adminSidebarOverlay" class="admin-sidebar-overlay"></div>
+
+      <div class="admin-main-wrap">
+        <header class="admin-topbar">
+          <div class="admin-topbar-right">
+            <button id="adminMenuBtn" class="mobile-menu-btn" type="button" aria-label="القائمة">☰</button>
+            <div>
+              <p class="admin-top-kicker">BAHI PAY</p>
+              <h2 id="adminTopTitle" class="admin-top-title">لوحة التحكم</h2>
+            </div>
+          </div>
+          <div class="admin-topbar-left">
+            <span id="adminDateBadge" class="date-badge"></span>
+          </div>
+        </header>
+
+        <main class="admin-main">
+          <div id="backupBanner" class="backup-banner no-print" style="display:none;">
+            <div class="backup-banner-icon" aria-hidden="true">⚠</div>
+            <div class="backup-banner-body">
+              <p class="backup-banner-title">احمِ بياناتك من الفقدان</p>
+              <p id="backupBannerText" class="backup-banner-text">اختر ملف JSON مرة واحدة، وسيتم حفظ كل تعديل تلقائياً في هذا الملف حتى بعد تحديث المتصفح.</p>
+            </div>
+            <div class="backup-banner-actions">
+              <button id="bannerBackupBtn" class="btn btn-primary btn-sm" type="button">اختيار ملف JSON وتفعيل الحفظ</button>
+              <button id="bannerBackupLaterBtn" class="btn btn-ghost btn-sm" type="button">إخفاء</button>
+            </div>
+          </div>
+
+          <section id="admin-page-dashboard" class="admin-page active">
+            <div class="stats-grid stats-grid-5">
+              <div class="stat-card"><div class="stat-icon stat-icon-blue"><span>👥</span></div><div><p class="stat-label">العمال النشطون</p><p class="stat-value" id="dashActiveWorkers">0</p></div></div>
+              <div class="stat-card"><div class="stat-icon stat-icon-teal"><span>∑</span></div><div><p class="stat-label">إجمالي المستحق</p><p class="stat-value" id="dashTotalEarned">0</p></div></div>
+              <div class="stat-card"><div class="stat-icon stat-icon-amber"><span>−</span></div><div><p class="stat-label">إجمالي المصروف/السلفة</p><p class="stat-value" id="dashTotalAdvances">0</p></div></div>
+              <div class="stat-card"><div class="stat-icon stat-icon-green"><span>✓</span></div><div><p class="stat-label">إجمالي المدفوع</p><p class="stat-value" id="dashTotalPaid">0</p></div></div>
+              <div class="stat-card"><div class="stat-icon stat-icon-rose"><span>=</span></div><div><p class="stat-label">إجمالي المتبقي</p><p class="stat-value" id="dashTotalBalance">0</p></div></div>
+            </div>
+
+            <div class="panel" style="margin-top:18px;">
+              <div class="panel-header"><div><p class="panel-kicker">نظرة عامة</p><h2 class="panel-title">ملخص العمال</h2></div><div class="panel-header-actions"><button id="dashAddAdvanceBtn" class="btn btn-ghost btn-sm" type="button">+ إضافة مصروف</button><button id="dashAddWorkerBtn" class="btn btn-primary btn-sm" type="button">+ عامل جديد</button></div></div>
+              <div class="panel-body panel-body-flush">
+                <div class="table-wrap"><table class="table"><thead><tr><th>العامل</th><th>المستحق</th><th>المدفوع</th><th>المصروف/السلفة</th><th>المتبقي</th><th>آخر نشاط</th></tr></thead><tbody id="dashWorkersBody"></tbody></table></div>
+                <div id="dashWorkersEmpty" class="empty-state"><p>لا يوجد عمال بعد.</p></div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-top:18px;">
+              <div class="panel-header"><div><p class="panel-kicker">آخر النشاط</p><h2 class="panel-title">آخر تسجيلات العمل</h2></div></div>
+              <div class="panel-body panel-body-flush">
+                <div class="table-wrap"><table class="table"><thead><tr><th>التاريخ</th><th>العامل</th><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>الإجمالي</th></tr></thead><tbody id="dashRecentEntriesBody"></tbody></table></div>
+                <div id="dashRecentEntriesEmpty" class="empty-state"><p>لا توجد تسجيلات.</p></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="admin-page-workers" class="admin-page">
+            <div class="panel">
+              <div class="panel-header"><div><p class="panel-kicker">الإدارة</p><h2 class="panel-title">إدارة العمال</h2><p class="panel-sub">أضف عاملاً وحدّد له اسم مستخدم وكلمة مرور للدخول إلى واجهته.</p></div><div class="panel-header-actions"><button id="addWorkerBtn" class="btn btn-primary btn-sm" type="button">+ إضافة عامل</button></div></div>
+              <div class="panel-body panel-body-flush">
+                <div class="table-wrap"><table class="table"><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الدور</th><th>الحالة</th><th>المستحق</th><th>المدفوع</th><th>المصروف</th><th>المتبقي</th><th>إجراءات</th></tr></thead><tbody id="workersTableBody"></tbody></table></div>
+                <div id="workersEmpty" class="empty-state"><p>لا يوجد عمال.</p></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="admin-page-services" class="admin-page">
+            <div class="panel">
+              <div class="panel-header"><div><p class="panel-kicker">الإعداد</p><h2 class="panel-title">الخدمات والأنواع والأصناف</h2><p class="panel-sub">أضف الأصناف التي يغلفها العمال (مثل: جافيل، خل...).</p></div></div>
+              <div class="panel-body">
+                <div class="master-grid">
+                  <div class="master-card">
+                    <p class="master-card-title">الخدمات</p>
+                    <div class="master-add-row"><input id="newServiceName" class="input" type="text" placeholder="اسم خدمة جديدة" /><button id="addServiceBtn" class="btn btn-secondary btn-sm" type="button">إضافة</button></div>
+                    <div id="servicesList" class="master-list"></div>
+                  </div>
+                  <div class="master-card">
+                    <p class="master-card-title">الأنواع</p>
+                    <div class="master-add-row"><input id="newTypeName" class="input" type="text" placeholder="نوع جديد" /><button id="addTypeBtn" class="btn btn-secondary btn-sm" type="button">إضافة</button></div>
+                    <div id="typesList" class="master-list"></div>
+                  </div>
+                  <div class="master-card">
+                    <p class="master-card-title">الأصناف</p>
+                    <p class="master-card-desc">مثل: جافيل / خل / ...</p>
+                    <div class="master-add-row"><input id="newSizeName" class="input" type="text" placeholder="صنف جديد" /><button id="addSizeBtn" class="btn btn-secondary btn-sm" type="button">إضافة</button></div>
+                    <div id="sizesList" class="master-list"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-top:18px;">
+              <div class="panel-header"><div><p class="panel-kicker">التسعير</p><h2 class="panel-title">جدول الأسعار</h2><p class="panel-sub">سعر الوحدة حسب (الخدمة + النوع + الصنف). يمكن ترك النوع/الصنف عام.</p></div><div class="panel-header-actions"><button id="addRateBtn" class="btn btn-primary btn-sm" type="button">+ إضافة سعر</button></div></div>
+              <div class="panel-body panel-body-flush">
+                <div class="table-wrap"><table class="table"><thead><tr><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>سعر الوحدة</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody id="ratesTableBody"></tbody></table></div>
+                <div id="ratesTableEmpty" class="empty-state"><p>لا توجد أسعار بعد.</p></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="admin-page-worklog" class="admin-page">
+            <div class="panel">
+              <div class="panel-header"><div><p class="panel-kicker">السجل</p><h2 class="panel-title">سجل العمل</h2><p class="panel-sub">عرض وتعديل كل تسجيلات العمال.</p></div><div class="panel-header-actions"><button id="addEntryBtn" class="btn btn-primary btn-sm" type="button">+ إضافة تسجيل</button></div></div>
+              <div class="panel-body">
+                <div class="filters-row">
+                  <label class="field"><span>العامل</span><select id="logWorkerFilter" class="input"></select></label>
+                  <label class="field"><span>الخدمة</span><select id="logServiceFilter" class="input"></select></label>
+                  <label class="field"><span>من</span><input id="logDateFrom" type="date" class="input" /></label>
+                  <label class="field"><span>إلى</span><input id="logDateTo" type="date" class="input" /></label>
+                  <div class="field filter-actions"><span>&nbsp;</span><button id="logClearFilters" class="btn btn-ghost btn-sm" type="button">مسح</button></div>
+                </div>
+              </div>
+              <div class="panel-body panel-body-flush" style="padding-top:0;">
+                <div class="table-wrap"><table class="table"><thead><tr><th>التاريخ</th><th>العامل</th><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>ملاحظة</th><th>إجراءات</th></tr></thead><tbody id="worklogTableBody"></tbody></table></div>
+                <div id="worklogTableEmpty" class="empty-state"><p>لا توجد تسجيلات.</p></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="admin-page-reports" class="admin-page">
+            <div class="panel report-controls no-print">
+              <div class="panel-header"><div><p class="panel-kicker">تقارير</p><h2 class="panel-title">التقارير والطباعة</h2><p class="panel-sub">فلترة وطباعة تقرير الإنتاج والمصروف/المدفوعات.</p></div><div class="panel-header-actions"><button id="printReportBtn" class="btn btn-primary btn-sm" type="button">طباعة / PDF</button></div></div>
+              <div class="panel-body">
+                <div class="filters-row">
+                  <label class="field"><span>من تاريخ</span><input id="reportFrom" type="date" class="input" /></label>
+                  <label class="field"><span>إلى تاريخ</span><input id="reportTo" type="date" class="input" /></label>
+                  <label class="field"><span>العامل</span><select id="reportWorker" class="input"></select></label>
+                  <label class="field"><span>الخدمة</span><select id="reportService" class="input"></select></label>
+                  <div class="field filter-actions filter-actions-wide"><span>&nbsp;</span><div class="filter-btns"><button id="reportTodayBtn" class="btn btn-ghost btn-sm" type="button">اليوم</button><button id="reportThisMonthBtn" class="btn btn-ghost btn-sm" type="button">هذا الشهر</button><button id="reportClearBtn" class="btn btn-ghost btn-sm" type="button">مسح</button></div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="report-paper" id="reportPaper">
+              <div class="report-paper-head">
+                <div>
+                  <p class="report-kicker">تقرير</p>
+                  <h2 class="report-title" id="reportCompanyName">شركتي</h2>
+                  <p class="report-meta" id="reportMetaLine"></p>
+                </div>
+                <div class="report-paper-head-left">
+                  <p class="report-generated-label">تاريخ التقرير</p>
+                  <p class="report-generated-value" id="reportGeneratedAt"></p>
+                </div>
+              </div>
+              <div class="report-stats">
+                <div class="report-stat"><span class="report-stat-label">عدد التسجيلات</span><strong class="report-stat-value" id="reportStatCount">0</strong></div>
+                <div class="report-stat"><span class="report-stat-label">إجمالي الكمية</span><strong class="report-stat-value" id="reportStatQty">0</strong></div>
+                <div class="report-stat"><span class="report-stat-label">إجمالي المستحق</span><strong class="report-stat-value" id="reportStatTotal">0</strong></div>
+                <div class="report-stat"><span class="report-stat-label">المصروف/السلفة</span><strong class="report-stat-value" id="reportStatAdvances">0</strong></div>
+              </div>
+              <div class="report-stats" style="margin-top:-10px;">
+                <div class="report-stat"><span class="report-stat-label">المدفوع</span><strong class="report-stat-value" id="reportStatPaid">0</strong></div>
+                <div class="report-stat"><span class="report-stat-label">المتبقي</span><strong class="report-stat-value" id="reportStatBalance">0</strong></div>
+              </div>
+              <div class="report-section">
+                <h3 class="report-section-title">ملخص حسب الخدمة/النوع/الصنف</h3>
+                <div class="table-wrap"><table class="table table-compact"><thead><tr><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>المبلغ</th></tr></thead><tbody id="reportSummaryBody"></tbody></table></div>
+                <div id="reportSummaryEmpty" class="empty-state small"><p>لا توجد بيانات.</p></div>
+              </div>
+              <div class="report-section">
+                <h3 class="report-section-title">التفاصيل</h3>
+                <div class="table-wrap"><table class="table table-compact"><thead><tr><th>التاريخ</th><th>العامل</th><th>الخدمة</th><th>النوع</th><th>الصنف</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th>ملاحظة</th></tr></thead><tbody id="reportDetailsBody"></tbody></table></div>
+                <div id="reportDetailsEmpty" class="empty-state small"><p>لا توجد تسجيلات.</p></div>
+              </div>
+              <div class="report-section">
+                <h3 class="report-section-title">المدفوعات والمصروف/السلفة</h3>
+                <div class="table-wrap"><table class="table table-compact"><thead><tr><th>التاريخ</th><th>العامل</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="reportPaymentsBody"></tbody></table></div>
+                <div id="reportPaymentsEmpty" class="empty-state small"><p>لا توجد مدفوعات أو مصروفات.</p></div>
+              </div>
+              <div class="report-footer"><p>تم إنشاء هذا التقرير محلياً من بيانات المنصة.</p></div>
+            </div>
+          </section>
+
+          <section id="admin-page-payments" class="admin-page">
+            <div class="panel">
+              <div class="panel-header"><div><p class="panel-kicker">المالية</p><h2 class="panel-title">المدفوعات والمصروف/السلفة</h2><p class="panel-sub">سجّل مصروفاً يومياً (سلفة) أو دفعة راتب. المصروف يُخصم من الراتب.</p></div><div class="panel-header-actions"><button id="addPaymentBtn" class="btn btn-primary btn-sm" type="button">+ إضافة دفعة/مصروف</button></div></div>
+              <div class="panel-body">
+                <div class="filters-row filters-row-compact">
+                  <label class="field"><span>العامل</span><select id="paymentsWorkerFilter" class="input"></select></label>
+                </div>
+              </div>
+              <div class="panel-body panel-body-flush" style="padding-top:0;">
+                <div class="table-wrap"><table class="table"><thead><tr><th>التاريخ</th><th>العامل</th><th>النوع</th><th>المبلغ</th><th>ملاحظة</th><th>إجراءات</th></tr></thead><tbody id="paymentsTableBody"></tbody></table></div>
+                <div id="paymentsTableEmpty" class="empty-state"><p>لا توجد سجلات.</p></div>
+              </div>
+            </div>
+          </section>
+
+          <section id="admin-page-settings" class="admin-page">
+            <div class="panel">
+              <div class="panel-header"><div><p class="panel-kicker">الإعدادات</p><h2 class="panel-title">إعدادات المنصة</h2></div></div>
+              <div class="panel-body">
+                <form id="settingsForm" class="form-grid" novalidate>
+                  <label class="field"><span>اسم الشركة/الورشة</span><input id="settingCompanyName" class="input" type="text" /></label>
+                  <label class="field"><span>العملة</span><input id="settingCurrency" class="input" type="text" /></label>
+                  <label class="field"><span>رمز المدير الجديد</span><input id="settingAdminPin" class="input" type="password" autocomplete="off" placeholder="اتركه فارغاً للإبقاء عليه" /></label>
+                  <label class="field"><span>تأكيد رمز المدير</span><input id="settingAdminPinConfirm" class="input" type="password" autocomplete="off" /></label>
+                  <div id="settingsError" class="form-error form-error-full"></div>
+                  <div class="form-actions form-actions-full"><button type="submit" class="btn btn-primary">حفظ الإعدادات</button></div>
+                </form>
+              </div>
+            </div>
+            <div class="panel" style="margin-top:18px;">
+              <div class="panel-header"><div><p class="panel-kicker">البيانات</p><h2 class="panel-title">ملف JSON وحفظ البيانات</h2><p class="panel-sub">اربط ملف JSON ليتم تحديثه تلقائياً بعد كل تعديل، أو صدّر نسخة يدوية واستعدها لاحقاً.</p></div></div>
+              <div class="panel-body">
+                <div class="data-actions">
+                  <button id="chooseBackupBtn" class="btn btn-primary" type="button">ربط ملف JSON للحفظ التلقائي</button>
+                  <button id="backupNowBtn" class="btn btn-secondary" type="button">حفظ الآن</button>
+                  <button id="disableBackupBtn" class="btn btn-ghost" type="button">فصل الملف</button>
+                </div>
+                <p id="backupStatus" class="field-hint backup-status" style="margin-top:10px;">لم يتم ربط ملف حفظ تلقائي بعد.</p>
+                <div class="data-actions" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--line-light);">
+                  <button id="exportDataBtn" class="btn btn-secondary" type="button">تصدير نسخة JSON</button>
+                  <label class="btn btn-secondary file-btn" style="margin:0;">استيراد نسخة JSON<input id="importDataInput" type="file" accept="application/json,.json" style="display:none;" /></label>
+                  <button id="resetDataBtn" class="btn btn-danger-soft" type="button">إعادة تعيين البيانات</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- Worker Modal -->
+  <div id="workerModal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel">
+      <div class="modal-head"><h3 id="workerModalTitle" class="modal-title">عامل</h3><button class="icon-btn" type="button" data-close-modal aria-label="إغلاق">✕</button></div>
+      <div class="modal-body">
+        <form id="workerForm" class="form-grid" novalidate>
+          <input id="workerId" type="hidden" />
+          <label class="field"><span>اسم العامل</span><input id="workerName" class="input" type="text" required /></label>
+          <label class="field"><span>الدور (اختياري)</span><input id="workerRole" class="input" type="text" /></label>
+          <label class="field"><span>اسم المستخدم للدخول</span><input id="workerUsername" class="input" type="text" placeholder="مثال: ahmed" autocomplete="off" dir="auto" /></label>
+          <label class="field"><span>كلمة المرور / الرمز</span><input id="workerPassword" class="input" type="text" placeholder="كلمة مرور العامل" autocomplete="off" dir="auto" /></label>
+          <label class="field"><span>الحالة</span><select id="workerActive" class="input"><option value="true">نشط</option><option value="false">موقوف</option></select></label>
+          <div id="workerFormError" class="form-error form-error-full"></div>
+          <div class="modal-foot form-actions-full"><button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button><button type="submit" class="btn btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rate Modal -->
+  <div id="rateModal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel">
+      <div class="modal-head"><h3 id="rateModalTitle" class="modal-title">سعر</h3><button class="icon-btn" type="button" data-close-modal aria-label="إغلاق">✕</button></div>
+      <div class="modal-body">
+        <form id="rateForm" class="form-grid" novalidate>
+          <input id="rateId" type="hidden" />
+          <label class="field"><span>الخدمة</span><select id="rateService" class="input"></select></label>
+          <label class="field"><span>النوع (اختياري)</span><select id="rateType" class="input"></select></label>
+          <label class="field"><span>الصنف (اختياري)</span><select id="rateSize" class="input"></select></label>
+          <label class="field"><span>سعر الوحدة</span><input id="rateUnitPrice" class="input" type="number" min="0" step="0.01" /></label>
+          <label class="field"><span>الحالة</span><select id="rateActive" class="input"><option value="true">نشط</option><option value="false">موقوف</option></select></label>
+          <div id="rateFormError" class="form-error form-error-full"></div>
+          <div class="modal-foot form-actions-full"><button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button><button type="submit" class="btn btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Entry Modal -->
+  <div id="entryModal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel modal-panel-wide">
+      <div class="modal-head"><h3 id="entryModalTitle" class="modal-title">تسجيل عمل</h3><button class="icon-btn" type="button" data-close-modal aria-label="إغلاق">✕</button></div>
+      <div class="modal-body">
+        <form id="entryForm" class="form-grid form-grid-3" novalidate>
+          <input id="entryId" type="hidden" />
+          <label class="field"><span>العامل</span><select id="entryWorker" class="input"></select></label>
+          <label class="field"><span>التاريخ</span><input id="entryDate" class="input" type="date" /></label>
+          <label class="field"><span>الخدمة</span><select id="entryService" class="input"></select></label>
+          <label class="field"><span>النوع</span><select id="entryType" class="input"></select></label>
+          <label class="field"><span>الصنف</span><select id="entrySize" class="input"></select></label>
+          <label class="field"><span>الكمية</span><input id="entryQty" class="input" type="number" min="0" step="1" /></label>
+          <label class="field"><span>سعر الوحدة</span><input id="entryUnitPrice" class="input" type="number" min="0" step="0.01" /></label>
+          <label class="field"><span>ملاحظة</span><input id="entryNote" class="input" type="text" /></label>
+          <div class="calc-box calc-box-full">
+            <div class="calc-row calc-row-total"><span>الإجمالي</span><strong id="entryTotalPreview">0</strong></div>
+            <p id="entryPreviewNote" class="calc-note"></p>
+          </div>
+          <div id="entryFormError" class="form-error form-error-full"></div>
+          <div class="modal-foot form-actions-full"><button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button><button type="submit" class="btn btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment Modal -->
+  <div id="paymentModal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel">
+      <div class="modal-head"><h3 id="paymentModalTitle" class="modal-title">دفعة / مصروف</h3><button class="icon-btn" type="button" data-close-modal aria-label="إغلاق">✕</button></div>
+      <div class="modal-body">
+        <form id="paymentForm" class="form-grid" novalidate>
+          <input id="paymentId" type="hidden" />
+          <label class="field"><span>العامل</span><select id="paymentWorker" class="input"></select></label>
+          <label class="field"><span>نوع العملية</span><select id="paymentKind" class="input"><option value="advance">مصروف / سلفة (تُخصم من الراتب)</option><option value="wage">دفعة راتب</option></select></label>
+          <label class="field"><span>المبلغ</span><input id="paymentAmount" class="input" type="number" min="0" step="0.01" /></label>
+          <label class="field"><span>التاريخ</span><input id="paymentDate" class="input" type="date" /></label>
+          <label class="field field-span-2"><span>ملاحظة</span><input id="paymentNote" class="input" type="text" placeholder="مثال: مصروف يومي" /></label>
+          <div class="balance-hint field-span-2"><span>الرصيد بعد العملية (تقديري)</span><strong id="paymentBalanceValue">0</strong></div>
+          <div id="paymentFormError" class="form-error form-error-full"></div>
+          <div class="modal-foot form-actions-full"><button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button><button type="submit" class="btn btn-primary">حفظ</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="modal" aria-hidden="true">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-head"><h3 id="confirmModalTitle" class="modal-title">تأكيد</h3><button class="icon-btn" type="button" data-close-modal aria-label="إغلاق">✕</button></div>
+      <div class="modal-body">
+        <p id="confirmModalMessage" class="confirm-message"></p>
+        <div class="modal-foot"><button type="button" class="btn btn-ghost" data-close-modal>إلغاء</button><button id="confirmOkBtn" type="button" class="btn btn-danger">حذف</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- JS split by responsibility: edit only the file you need -->
+  <script src="js/storage.js"></script>
+  <script src="js/worker.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
