@@ -78,13 +78,14 @@ function openWorkerModal(id) {
   refs.workerName.value = w ? w.name : '';
   refs.workerRole.value = w ? (w.role || '') : '';
   refs.workerUsername.value = w ? (w.username || '') : '';
-  refs.workerPassword.value = w ? (w.pin || '') : '';
+  refs.workerPassword.value = dbEnabled() ? '' : (w ? (w.pin || '') : '');
+  refs.workerPassword.placeholder = (dbEnabled() && w) ? 'اتركه فارغاً للإبقاء على كلمة المرور' : 'كلمة مرور العامل';
   refs.workerActive.value = w ? String(!!w.active) : 'true';
   showFormError(refs.workerFormError, '');
   openModal(refs.workerModal);
 }
 
-function saveWorker(e) {
+async function saveWorker(e) {
   e.preventDefault();
   var id = refs.workerId.value;
   var name = (refs.workerName.value || '').trim();
@@ -97,19 +98,31 @@ function saveWorker(e) {
   if (normalizeName(username) === 'admin') { showFormError(refs.workerFormError, S.usernameReserved); return; }
   var userDup = state.workers.find(function(w){ return normalizeName(w.username) === normalizeName(username) && w.id !== id; });
   if (userDup) { showFormError(refs.workerFormError, S.usernameDup); return; }
-  if (!pin) { showFormError(refs.workerFormError, S.passwordReq); return; }
+  if (!pin && (!id || !dbEnabled())) { showFormError(refs.workerFormError, S.passwordReq); return; }
   var dup = state.workers.find(function(w){ return normalizeName(w.name) === normalizeName(name) && w.id !== id; });
   if (dup) { showFormError(refs.workerFormError, S.nameDup); return; }
-  if (id) {
-    var w = getWorker(id); if (!w) { showFormError(refs.workerFormError, S.workerNotFound); return; }
-    w.name = name; w.role = role; w.username = username; w.pin = pin; w.active = active;
-  } else {
-    state.workers.push({ id: uid('wrk'), name: name, role: role, username: username, pin: pin, active: active });
+  var payload = { id: id || uid('wrk'), name: name, role: role, username: username, pin: pin, active: active };
+  try {
+    if (dbEnabled()) {
+      if (id) await window.DB.updateWorkerAccount(payload, pin || null);
+      else await window.DB.createWorkerAccount(payload, pin);
+      payload.pin = '';
+    }
+    if (id) {
+      var w = getWorker(id); if (!w) { showFormError(refs.workerFormError, S.workerNotFound); return; }
+      w.name = name; w.role = role; w.username = username; w.pin = dbEnabled() ? '' : pin; w.active = active;
+    } else {
+      state.workers.push(payload);
+    }
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    closeModal(refs.workerModal); resetLoginForm();
+    renderWorkersPage(); renderDashboard(); renderWorklogPage(); renderReports(); renderPaymentsPage();
+    if (session.type === 'worker') renderWorkerView();
+    showToast(S.savedWorker, 'success');
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.workerFormError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ العامل.') : 'تعذر الحفظ.');
   }
-  saveState(); closeModal(refs.workerModal); resetLoginForm();
-  renderWorkersPage(); renderDashboard(); renderWorklogPage(); renderReports(); renderPaymentsPage();
-  if (session.type === 'worker') renderWorkerView();
-  showToast(S.savedWorker, 'success');
 }
 
 function deleteWorker(id) {
@@ -117,14 +130,21 @@ function deleteWorker(id) {
   var hasEntries = state.entries.some(function(e){ return e.workerId === id; });
   var hasPays = state.payments.some(function(p){ return p.workerId === id; });
   var msg = S.delWorkerMsg + w.name + S.delWorkerMsg2 + ((hasEntries||hasPays) ? S.delWorkerWarn : '');
-  openConfirm(msg, S.delWorkerTitle, function(){
-    state.entries = state.entries.filter(function(e){ return e.workerId !== id; });
-    state.payments = state.payments.filter(function(p){ return p.workerId !== id; });
-    state.workers = state.workers.filter(function(x){ return x.id !== id; });
-    if (session.type === 'worker' && session.workerId === id) { session = { type:null, workerId:null }; }
-    saveState(); closeModal(refs.confirmModal); resetLoginForm();
-    renderAdminAll(); if (session.type==='worker') renderWorkerView(); else if (!session.type) setView('login');
-    showToast(S.deleted, 'success');
+  openConfirm(msg, S.delWorkerTitle, async function(){
+    try {
+      if (dbEnabled()) await window.DB.deleteWorkerAccount(id);
+      state.entries = state.entries.filter(function(e){ return e.workerId !== id; });
+      state.payments = state.payments.filter(function(p){ return p.workerId !== id; });
+      state.workers = state.workers.filter(function(x){ return x.id !== id; });
+      if (session.type === 'worker' && session.workerId === id) { session = { type:null, workerId:null }; }
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal); resetLoginForm();
+      renderAdminAll(); if (session.type==='worker') renderWorkerView(); else if (!session.type) setView('login');
+      showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر حذف العامل.') : 'تعذر الحذف.', 'error');
+    }
   }, 'btn-danger');
 }
 
@@ -143,16 +163,29 @@ function renderMasters() {
   refs.typesList.innerHTML = masterListHtml(state.types, 'type');
   refs.sizesList.innerHTML = masterListHtml(state.sizes, 'size');
 }
-function addMaster(kind) {
+async function addMaster(kind) {
   var input = kind === 'service' ? refs.newServiceName : (kind === 'type' ? refs.newTypeName : refs.newSizeName);
   var name = (input.value || '').trim();
   if (!name) { showToast(S.enterName, 'error'); return; }
   var list = kind === 'service' ? state.services : (kind === 'type' ? state.types : state.sizes);
   if (list.some(function(x){ return normalizeName(x.name) === normalizeName(name); })) { showToast(S.nameExists, 'error'); return; }
   var prefix = kind === 'service' ? 'svc' : (kind === 'type' ? 'typ' : 'sz');
-  list.push({ id: uid(prefix), name: name, active: true });
-  input.value = ''; saveState(); renderMasters(); renderRates(); renderWorkerEntryForm(); renderWorklogPage(); renderReports();
-  showToast(S.added, 'success');
+  var item = { id: uid(prefix), name: name, active: true };
+  try {
+    if (dbEnabled()) {
+      if (kind === 'service') await window.DB.upsertService(item);
+      if (kind === 'type') await window.DB.upsertType(item);
+      if (kind === 'size') await window.DB.upsertSize(item);
+    }
+    list.push(item);
+    input.value = '';
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    renderMasters(); renderRates(); renderWorkerEntryForm(); renderWorklogPage(); renderReports();
+    showToast(S.added, 'success');
+  } catch (err) {
+    console.error(err);
+    showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحفظ.') : 'تعذر الحفظ.', 'error');
+  }
 }
 function deleteMaster(kind, id) {
   var list = kind === 'service' ? state.services : (kind === 'type' ? state.types : state.sizes);
@@ -160,25 +193,50 @@ function deleteMaster(kind, id) {
   var usedInEntries = state.entries.some(function(e){ return (kind==='service' && e.serviceId===id) || (kind==='type' && e.typeId===id) || (kind==='size' && e.sizeId===id); });
   var usedInRates = state.rates.some(function(r){ return (kind==='service' && r.serviceId===id) || (kind==='type' && r.typeId===id) || (kind==='size' && r.sizeId===id); });
   var msg = S.delMasterMsg + item.name + ( (usedInEntries||usedInRates) ? S.delMasterWarn : S.delWorkerMsg2 );
-  openConfirm(msg, S.delTitle, function(){
-    if (kind === 'service') state.services = state.services.filter(function(x){ return x.id !== id; });
-    if (kind === 'type') state.types = state.types.filter(function(x){ return x.id !== id; });
-    if (kind === 'size') state.sizes = state.sizes.filter(function(x){ return x.id !== id; });
-    state.rates = state.rates.filter(function(r){
-      if (kind==='service' && r.serviceId===id) return false;
-      if (kind==='type' && r.typeId===id) return false;
-      if (kind==='size' && r.sizeId===id) return false;
-      return true;
-    });
-    saveState(); closeModal(refs.confirmModal); renderServicesPage(); renderWorkerEntryForm(); renderWorklogPage(); renderReports();
-    showToast(S.deleted, 'success');
+  openConfirm(msg, S.delTitle, async function(){
+    try {
+      if (dbEnabled()) {
+        if (kind === 'service') await window.DB.deleteService(id);
+        if (kind === 'type') await window.DB.deleteType(id);
+        if (kind === 'size') await window.DB.deleteSize(id);
+      }
+      if (kind === 'service') state.services = state.services.filter(function(x){ return x.id !== id; });
+      if (kind === 'type') state.types = state.types.filter(function(x){ return x.id !== id; });
+      if (kind === 'size') state.sizes = state.sizes.filter(function(x){ return x.id !== id; });
+      state.rates = state.rates.filter(function(r){
+        if (kind==='service' && r.serviceId===id) return false;
+        if (kind==='type' && r.typeId===id) return false;
+        if (kind==='size' && r.sizeId===id) return false;
+        return true;
+      });
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal); renderServicesPage(); renderWorkerEntryForm(); renderWorklogPage(); renderReports();
+      showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحذف.') : 'تعذر الحذف.', 'error');
+    }
   }, 'btn-danger');
 }
-function toggleMaster(kind, id) {
+async function toggleMaster(kind, id) {
   var list = kind === 'service' ? state.services : (kind === 'type' ? state.types : state.sizes);
   var item = list.find(function(x){ return x.id === id; }); if (!item) return;
-  item.active = !item.active; saveState(); renderServicesPage(); renderWorkerEntryForm();
-  showToast(item.active ? S.on : S.off, 'success');
+  var prev = item.active;
+  item.active = !item.active;
+  try {
+    if (dbEnabled()) {
+      if (kind === 'service') await window.DB.upsertService(item);
+      if (kind === 'type') await window.DB.upsertType(item);
+      if (kind === 'size') await window.DB.upsertSize(item);
+    }
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    renderServicesPage(); renderWorkerEntryForm();
+    showToast(item.active ? S.on : S.off, 'success');
+  } catch (err) {
+    item.active = prev;
+    console.error(err);
+    showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحفظ.') : 'تعذر الحفظ.', 'error');
+  }
 }
 // ---------- Reports ----------
 function getReportFilters() {
@@ -263,7 +321,7 @@ function openRateModal(id) {
   refs.rateActive.value = r ? String(!!r.active) : 'true';
   showFormError(refs.rateFormError, ''); openModal(refs.rateModal);
 }
-function saveRate(e) {
+async function saveRate(e) {
   e.preventDefault();
   var id = refs.rateId.value; var serviceId = refs.rateService.value; var typeId = refs.rateType.value || ''; var sizeId = refs.rateSize.value || '';
   var unitPrice = toNum(refs.rateUnitPrice.value); var active = refs.rateActive.value === 'true';
@@ -271,13 +329,31 @@ function saveRate(e) {
   if (!(unitPrice >= 0) || refs.rateUnitPrice.value === '') { showFormError(refs.rateFormError, S.badPrice); return; }
   var dup = state.rates.find(function(r){ return r.id !== id && r.serviceId===serviceId && (r.typeId||'')===typeId && (r.sizeId||'')===sizeId; });
   if (dup) { showFormError(refs.rateFormError, S.dupRate); return; }
-  if (id) { var r = getRate(id); if (!r) { showFormError(refs.rateFormError, S.rateNotFound); return; } r.serviceId=serviceId; r.typeId=typeId; r.sizeId=sizeId; r.unitPrice=clampMoney(unitPrice); r.active=active; }
-  else { state.rates.push({ id: uid('rate'), serviceId: serviceId, typeId: typeId, sizeId: sizeId, unitPrice: clampMoney(unitPrice), active: active }); }
-  saveState(); closeModal(refs.rateModal); renderRates(); renderWorkerEntryForm(); showToast(S.savedRate, 'success');
+  var payload = { id: id || uid('rate'), serviceId: serviceId, typeId: typeId, sizeId: sizeId, unitPrice: clampMoney(unitPrice), active: active };
+  try {
+    if (dbEnabled()) await window.DB.upsertRate(payload);
+    if (id) { var r = getRate(id); if (!r) { showFormError(refs.rateFormError, S.rateNotFound); return; } r.serviceId=serviceId; r.typeId=typeId; r.sizeId=sizeId; r.unitPrice=clampMoney(unitPrice); r.active=active; }
+    else { state.rates.push(payload); }
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    closeModal(refs.rateModal); renderRates(); renderWorkerEntryForm(); showToast(S.savedRate, 'success');
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.rateFormError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ السعر.') : 'تعذر الحفظ.');
+  }
 }
 function deleteRate(id) {
   var r = getRate(id); if (!r) return;
-  openConfirm(S.delRate, S.delRateTitle, function(){ state.rates = state.rates.filter(function(x){ return x.id !== id; }); saveState(); closeModal(refs.confirmModal); renderRates(); renderWorkerEntryForm(); showToast(S.deleted, 'success'); }, 'btn-danger');
+  openConfirm(S.delRate, S.delRateTitle, async function(){
+    try {
+      if (dbEnabled()) await window.DB.deleteRate(id);
+      state.rates = state.rates.filter(function(x){ return x.id !== id; });
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal); renderRates(); renderWorkerEntryForm(); showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر حذف السعر.') : 'تعذر الحذف.', 'error');
+    }
+  }, 'btn-danger');
 }
 
 // ---------- Worklog (admin entries) ----------
@@ -371,7 +447,7 @@ function openEntryModal(id) {
   openModal(refs.entryModal);
 }
 
-function saveEntry(ev) {
+async function saveEntry(ev) {
   ev.preventDefault();
   var id = refs.entryId.value; var workerId = refs.entryWorker.value; var date = refs.entryDate.value; var serviceId = refs.entryService.value;
   var typeId = refs.entryType.value || ''; var sizeId = refs.entrySize.value || ''; var qty = toNum(refs.entryQty.value); var unit = toNum(refs.entryUnitPrice.value); var note = (refs.entryNote.value || '').trim();
@@ -382,21 +458,42 @@ function saveEntry(ev) {
   if (!(qty > 0)) { showFormError(refs.entryFormError, S.badQty2); return; }
   if (!(unit >= 0) || refs.entryUnitPrice.value === '') { showFormError(refs.entryFormError, S.badUnit); return; }
   var total = clampMoney(qty * unit);
-  if (id) {
-    var e = getEntry(id); if (!e) { showFormError(refs.entryFormError, S.entryNotFound); return; }
-    e.workerId = workerId; e.workerName = w.name; e.date = date; e.serviceId = serviceId; e.serviceName = nameOfService(serviceId);
-    e.typeId = typeId; e.typeName = nameOfType(typeId); e.sizeId = sizeId; e.sizeName = nameOfSize(sizeId);
-    e.quantity = qty; e.unitPrice = clampMoney(unit); e.total = total; e.note = note;
-  } else {
-    state.entries.push({ id: uid('e'), workerId: workerId, workerName: w.name, date: date, serviceId: serviceId, serviceName: nameOfService(serviceId), typeId: typeId, typeName: nameOfType(typeId), sizeId: sizeId, sizeName: nameOfSize(sizeId), quantity: qty, unitPrice: clampMoney(unit), total: total, note: note, createdAt: Date.now() });
+  var payload = { id: id || uid('e'), workerId: workerId, workerName: w.name, date: date, serviceId: serviceId, serviceName: nameOfService(serviceId), typeId: typeId, typeName: nameOfType(typeId), sizeId: sizeId, sizeName: nameOfSize(sizeId), quantity: qty, unitPrice: clampMoney(unit), total: total, note: note, createdAt: Date.now() };
+  try {
+    if (dbEnabled()) await window.DB.upsertEntry(payload);
+    if (id) {
+      var e = getEntry(id); if (!e) { showFormError(refs.entryFormError, S.entryNotFound); return; }
+      e.workerId = workerId; e.workerName = w.name; e.date = date; e.serviceId = serviceId; e.serviceName = nameOfService(serviceId);
+      e.typeId = typeId; e.typeName = nameOfType(typeId); e.sizeId = sizeId; e.sizeName = nameOfSize(sizeId);
+      e.quantity = qty; e.unitPrice = clampMoney(unit); e.total = total; e.note = note;
+    } else {
+      state.entries.push(payload);
+    }
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    closeModal(refs.entryModal); renderWorklogPage(); renderDashboard(); renderReports(); renderWorkersPage();
+    if (session.type === 'worker' && session.workerId === workerId) renderWorkerView();
+    showToast(S.savedEntry, 'success');
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.entryFormError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ التسجيل.') : 'تعذر الحفظ.');
   }
-  saveState(); closeModal(refs.entryModal); renderWorklogPage(); renderDashboard(); renderReports(); renderWorkersPage();
-  if (session.type === 'worker' && session.workerId === workerId) renderWorkerView();
-  showToast(S.savedEntry, 'success');
 }
 function deleteEntry(id) {
   var e = getEntry(id); if (!e) return;
-  openConfirm(S.delEntry, S.delEntryTitle, function(){ var owner=e.workerId; state.entries = state.entries.filter(function(x){ return x.id !== id; }); saveState(); closeModal(refs.confirmModal); renderWorklogPage(); renderDashboard(); renderReports(); renderWorkersPage(); if (session.type==='worker' && session.workerId===owner) renderWorkerView(); showToast(S.deleted, 'success'); }, 'btn-danger');
+  openConfirm(S.delEntry, S.delEntryTitle, async function(){
+    try {
+      var owner=e.workerId;
+      if (dbEnabled()) await window.DB.deleteEntry(id);
+      state.entries = state.entries.filter(function(x){ return x.id !== id; });
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal); renderWorklogPage(); renderDashboard(); renderReports(); renderWorkersPage();
+      if (session.type==='worker' && session.workerId===owner) renderWorkerView();
+      showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحذف.') : 'تعذر الحذف.', 'error');
+    }
+  }, 'btn-danger');
 }
 
 // ---------- Payments / Advances ----------
@@ -463,7 +560,7 @@ function openPaymentModal(id, presetWorkerId) {
   openModal(refs.paymentModal);
 }
 
-function savePayment(e) {
+async function savePayment(e) {
   e.preventDefault();
   var id = refs.paymentId.value; var workerId = refs.paymentWorker.value; var kind = refs.paymentKind.value === 'wage' ? 'wage' : 'advance';
   var amount = toNum(refs.paymentAmount.value); var date = refs.paymentDate.value; var note = (refs.paymentNote.value || '').trim();
@@ -477,24 +574,47 @@ function savePayment(e) {
   if (!w) { showFormError(refs.paymentFormError, S.pickWorkerErr); return; }
   if (!(amount > 0)) { showFormError(refs.paymentFormError, S.badAmount); return; }
   if (!date) { showFormError(refs.paymentFormError, S.pickDate); return; }
-  if (id) {
-    var p = getPayment(id); if (!p) { showFormError(refs.paymentFormError, S.recNotFound); return; }
-    p.workerId = workerId; p.workerName = w.name; p.amount = clampMoney(amount); p.date = date; p.note = note; p.kind = kind;
-  } else {
-    state.payments.push({ id: uid('p'), workerId: workerId, workerName: w.name, amount: clampMoney(amount), date: date, note: note, kind: kind, createdAt: Date.now() });
+  var payload = { id: id || uid('p'), workerId: workerId, workerName: w.name, amount: clampMoney(amount), date: date, note: note, kind: kind, createdAt: Date.now() };
+  try {
+    if (dbEnabled()) await window.DB.upsertPayment(payload);
+    if (id) {
+      var p = getPayment(id); if (!p) { showFormError(refs.paymentFormError, S.recNotFound); return; }
+      p.workerId = workerId; p.workerName = w.name; p.amount = clampMoney(amount); p.date = date; p.note = note; p.kind = kind;
+    } else {
+      state.payments.push(payload);
+    }
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    closeModal(refs.paymentModal);
+    if (session.type === 'admin') { renderPaymentsPage(); renderDashboard(); renderWorkersPage(); renderReports(); }
+    if (session.type === 'worker' && session.workerId === workerId) { renderWorkerView(); }
+    renderAdminAllLight();
+    if (session.type === 'worker') renderWorkerView();
+    showToast(kind === 'advance' ? S.savedAdvance : S.savedWage, 'success');
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.paymentFormError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ العملية.') : 'تعذر الحفظ.');
   }
-  saveState(); closeModal(refs.paymentModal);
-  if (session.type === 'admin') { renderPaymentsPage(); renderDashboard(); renderWorkersPage(); renderReports(); }
-  if (session.type === 'worker' && session.workerId === workerId) { renderWorkerView(); }
-  if (session.type === 'admin') { /* also refresh worker view not needed */ }
-  renderAdminAllLight();
-  if (session.type === 'worker') renderWorkerView();
-  showToast(kind === 'advance' ? S.savedAdvance : S.savedWage, 'success');
 }
 
 function deletePayment(id) {
   var p = getPayment(id); if (!p) return;
-  openConfirm(S.delEntry, S.delTitle, function(){ var owner=p.workerId; state.payments = state.payments.filter(function(x){ return x.id !== id; }); saveState(); closeModal(refs.confirmModal); if (session.type==='admin') { renderPaymentsPage(); renderDashboard(); renderWorkersPage(); renderReports(); } if (session.type==='worker' && session.workerId===owner) renderWorkerView(); renderAdminAllLight(); if (session.type==='worker') renderWorkerView(); showToast(S.deleted, 'success'); }, 'btn-danger');
+  openConfirm(S.delEntry, S.delTitle, async function(){
+    try {
+      var owner=p.workerId;
+      if (dbEnabled()) await window.DB.deletePayment(id);
+      state.payments = state.payments.filter(function(x){ return x.id !== id; });
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal);
+      if (session.type==='admin') { renderPaymentsPage(); renderDashboard(); renderWorkersPage(); renderReports(); }
+      if (session.type==='worker' && session.workerId===owner) renderWorkerView();
+      renderAdminAllLight();
+      if (session.type==='worker') renderWorkerView();
+      showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحذف.') : 'تعذر الحذف.', 'error');
+    }
+  }, 'btn-danger');
 }
 // ---------- Reports ----------
 function getReportFilters() {
@@ -560,7 +680,7 @@ function renderSettings() {
   refs.settingAdminPinConfirm.value = '';
   showFormError(refs.settingsError, '');
 }
-function saveSettings(e) {
+async function saveSettings(e) {
   e.preventDefault();
   showFormError(refs.settingsError, '');
   var companyName = (refs.settingCompanyName.value || '').trim() || S.company;
@@ -570,23 +690,67 @@ function saveSettings(e) {
   if (newPin || newPin2) {
     if (newPin.length < 4) { showFormError(refs.settingsError, S.pinShort); return; }
     if (newPin !== newPin2) { showFormError(refs.settingsError, S.pinMismatch); return; }
+    if (dbEnabled()) {
+      showFormError(refs.settingsError, 'تغيير كلمة مرور المدير يتم من Supabase Auth (Dashboard) للحفاظ على الأمان.');
+      return;
+    }
     state.settings.adminPin = newPin;
   }
   state.settings.companyName = companyName; state.settings.currency = currencyVal;
-  saveState(); renderAdminAll(); if (session.type === 'worker') renderWorkerView();
-  showToast(S.settingsSaved, 'success');
-  refs.settingAdminPin.value = ''; refs.settingAdminPinConfirm.value = '';
+  try {
+    if (dbEnabled()) await window.DB.upsertSettings(state.settings);
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    renderAdminAll(); if (session.type === 'worker') renderWorkerView();
+    showToast(S.settingsSaved, 'success');
+    refs.settingAdminPin.value = ''; refs.settingAdminPinConfirm.value = '';
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.settingsError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ الإعدادات.') : 'تعذر الحفظ.');
+  }
 }
 function exportData() {
-  var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  var exportState = JSON.parse(JSON.stringify(state || defaultState()));
+  exportState.session = { type: null, workerId: null };
+  var blob = new Blob([JSON.stringify(exportState, null, 2)], { type: 'application/json' });
   var url = URL.createObjectURL(blob); var a = document.createElement('a');
   a.href = url; a.download = 'production-payroll-backup.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   showToast(S.exported, 'success');
 }
+
+async function migrateLocalDataToCloud() {
+  if (!dbEnabled() || session.type !== 'admin') return;
+  var parsed = getLocalMigrationSource();
+  if (!parsed) { showToast('لا توجد بيانات محلية لنقلها.', 'error'); return; }
+  try {
+    if (!parsed || !Array.isArray(parsed.workers)) throw new Error('bad');
+    openConfirm('سيتم رفع البيانات المحلية (العمال/الخدمات/التسجيلات/المدفوعات) إلى قاعدة Supabase المشتركة. لن يتم حذف النسخة المحلية. متابعة؟', 'نقل البيانات إلى Supabase', async function(){
+      try {
+        refs.migrateLocalBtn.disabled = true;
+        refs.migrateLocalBtn.textContent = 'جارٍ النقل...';
+        var result = await window.DB.migrateLocalState(parsed);
+        await refreshFromCloud(false);
+        closeModal(refs.confirmModal);
+        var msg = 'تم نقل البيانات إلى Supabase.';
+        if (result && result.workerErrors && result.workerErrors.length) msg += ' تنبيه لبعض العمال: ' + result.workerErrors.join(' | ');
+        showToast(msg, result && result.workerErrors && result.workerErrors.length ? 'error' : 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('تعذر نقل البيانات: ' + window.DB.errMsg(err,''), 'error');
+      } finally {
+        refs.migrateLocalBtn.disabled = false;
+        refs.migrateLocalBtn.textContent = 'رفع البيانات المحلية إلى Supabase';
+      }
+    }, 'btn-primary');
+  } catch (e) {
+    console.error(e);
+    showToast('ملف/بيانات محلية غير صالحة.', 'error');
+  }
+}
+
 function importData(file) {
   if (!file) return;
   var reader = new FileReader();
-  reader.onload = function() {
+  reader.onload = async function() {
     try {
       var parsed = JSON.parse(String(reader.result));
       if (!parsed || !Array.isArray(parsed.workers) || !Array.isArray(parsed.entries) || !Array.isArray(parsed.payments)) throw new Error('Invalid shape');
@@ -594,14 +758,26 @@ function importData(file) {
       ['services','types','sizes','rates'].forEach(function(k){ if (!Array.isArray(parsed[k])) parsed[k] = []; });
       parsed.session = { type: null, workerId: null };
       (parsed.payments || []).forEach(function(p){ normalizePaymentKind(p); });
-      state = parsed; session = { type: null, workerId: null }; saveState(); closeAllModals(); setView('login'); resetLoginForm();
-      showToast(S.importOk, 'success');
+
+      if (dbEnabled()) {
+        if (session.type !== 'admin') { showToast('استيراد البيانات إلى القاعدة يتطلب حساب المدير.', 'error'); return; }
+        var result = await window.DB.migrateLocalState(parsed);
+        await refreshFromCloud(false);
+        showToast('تم استيراد البيانات إلى Supabase.' + ((result && result.workerErrors && result.workerErrors.length) ? (' تنبيه: ' + result.workerErrors.join(' | ')) : ''), (result && result.workerErrors && result.workerErrors.length) ? 'error' : 'success');
+      } else {
+        state = parsed; session = { type: null, workerId: null }; saveState(); closeAllModals(); setView('login'); resetLoginForm();
+        showToast(S.importOk, 'success');
+      }
     } catch (err) { console.error(err); showToast(S.importBad, 'error'); }
     finally { refs.importDataInput.value = ''; }
   };
   reader.readAsText(file);
 }
 function resetData() {
+  if (dbEnabled()) {
+    showToast('إعادة التعيين الكاملة معطلة في وضع Supabase للحماية. يمكنك حذف السجلات من اللوحة أو Supabase.', 'error');
+    return;
+  }
   openConfirm(S.resetMsg, S.resetTitle, function(){
     state = defaultState(); session = { type: null, workerId: null }; state.session = session; saveState();
     closeModal(refs.confirmModal); closeAllModals(); setView('login'); resetLoginForm(); showToast(S.resetDone, 'success');

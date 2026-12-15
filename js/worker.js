@@ -64,7 +64,7 @@ function updateWorkerPreview() {
   return { rate: rate, unit: unit, total: total, qty: qty };
 }
 
-function handleWorkerSaveEntry(e) {
+async function handleWorkerSaveEntry(e) {
   e.preventDefault();
   var w = getSessionWorker();
   if (!w) { showFormError(refs.workFormError, S.selectWorker); return; }
@@ -80,20 +80,27 @@ function handleWorkerSaveEntry(e) {
   if (!rate) { showFormError(refs.workFormError, S.noRate); return; }
   var unit = clampMoney(rate.unitPrice);
   var total = clampMoney(unit * qty);
-  state.entries.push({
+  var payload = {
     id: uid('e'), workerId: w.id, workerName: w.name, date: date,
     serviceId: serviceId, serviceName: nameOfService(serviceId),
     typeId: typeId, typeName: nameOfType(typeId),
     sizeId: sizeId, sizeName: nameOfSize(sizeId),
     quantity: qty, unitPrice: unit, total: total, note: note, createdAt: Date.now()
-  });
-  saveState();
-  refs.workQty.value = '';
-  refs.workNote.value = '';
-  showFormError(refs.workFormError, '');
-  renderWorkerView();
-  renderAdminAllLight();
-  showToast(S.saved, 'success');
+  };
+  try {
+    if (dbEnabled()) await window.DB.upsertEntry(payload);
+    state.entries.push(payload);
+    if (!dbEnabled()) saveState(); else cacheStateLocal();
+    refs.workQty.value = '';
+    refs.workNote.value = '';
+    showFormError(refs.workFormError, '');
+    renderWorkerView();
+    renderAdminAllLight();
+    showToast(S.saved, 'success');
+  } catch (err) {
+    console.error(err);
+    showFormError(refs.workFormError, dbEnabled() ? window.DB.errMsg(err, 'تعذر حفظ التسجيل.') : 'تعذر الحفظ.');
+  }
 }
 
 function renderWorkerServiceSummary(workerId) {
@@ -149,11 +156,18 @@ function workerEditEntry(id) {
 function workerDeleteEntry(id) {
   var e = getEntry(id);
   if (!canWorkerEditEntry(e)) { showToast(S.selectWorker, 'error'); return; }
-  openConfirm(S.delEntry, S.delEntryTitle, function(){
-    state.entries = state.entries.filter(function(x){ return x.id !== id; });
-    saveState(); closeModal(refs.confirmModal);
-    renderWorkerView(); renderAdminAllLight();
-    showToast(S.deleted, 'success');
+  openConfirm(S.delEntry, S.delEntryTitle, async function(){
+    try {
+      if (dbEnabled()) await window.DB.deleteEntry(id);
+      state.entries = state.entries.filter(function(x){ return x.id !== id; });
+      if (!dbEnabled()) saveState(); else cacheStateLocal();
+      closeModal(refs.confirmModal);
+      renderWorkerView(); renderAdminAllLight();
+      showToast(S.deleted, 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? window.DB.errMsg(err, 'تعذر الحذف.') : 'تعذر الحذف.', 'error');
+    }
   }, 'btn-danger');
 }
 

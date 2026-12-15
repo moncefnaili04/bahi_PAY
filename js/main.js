@@ -2,14 +2,14 @@
 'use strict';
 
 function bindEvents() {
-  refs.loginBtn.addEventListener('click', handleLogin);
+  refs.loginBtn.addEventListener('click', function(){ handleLogin(); });
   [refs.loginUser, refs.loginPass].forEach(function(el){
     el.addEventListener('keydown', function(e){ if (e.key === 'Enter') handleLogin(); });
     el.addEventListener('input', function(){ showFormError(refs.loginError, ''); });
   });
 
-  refs.workerLogoutBtn.addEventListener('click', logout);
-  refs.adminLogoutBtn.addEventListener('click', logout);
+  refs.workerLogoutBtn.addEventListener('click', function(){ logout(); });
+  refs.adminLogoutBtn.addEventListener('click', function(){ logout(); });
 
   refs.workEntryForm.addEventListener('submit', handleWorkerSaveEntry);
   refs.workService.addEventListener('change', function(){ syncWorkerTypeSizeOptions(); updateWorkerPreview(); });
@@ -79,6 +79,7 @@ function bindEvents() {
   if (refs.bannerBackupLaterBtn) refs.bannerBackupLaterBtn.addEventListener('click', function(){
     backupBannerDismissed = true; updateBackupBanner();
   });
+  if (refs.migrateLocalBtn) refs.migrateLocalBtn.addEventListener('click', function(){ migrateLocalDataToCloud(); });
   refs.exportDataBtn.addEventListener('click', exportData);
   refs.importDataInput.addEventListener('change', function(e){ var file = e.target.files && e.target.files[0]; importData(file); });
   refs.resetDataBtn.addEventListener('click', resetData);
@@ -90,7 +91,17 @@ function bindEvents() {
     if (closer) { var modal = closer.closest('.modal'); if (modal) closeModal(modal); }
   });
 
-  refs.confirmOkBtn.addEventListener('click', function(){ if (typeof confirmCallback === 'function') confirmCallback(); });
+  refs.confirmOkBtn.addEventListener('click', async function(){
+    if (typeof confirmCallback !== 'function') return;
+    var fn = confirmCallback;
+    confirmCallback = null;
+    try {
+      await fn();
+    } catch (err) {
+      console.error(err);
+      showToast(dbEnabled() ? (window.DB && window.DB.errMsg ? window.DB.errMsg(err, 'حدث خطأ.') : 'حدث خطأ.') : 'حدث خطأ.', 'error');
+    }
+  });
   document.addEventListener('keydown', function(e){
     if (e.key === 'Escape') {
       var openModals = qa('.modal.show');
@@ -119,9 +130,7 @@ function handleAction(action, id, kind) {
   }
 }
 
-function init() {
-  cacheRefs();
-  state = loadState();
+function normalizeState() {
   state.settings = Object.assign({ companyName: S.company, currency: S.currency, adminPin: '1234' }, state.settings || {});
   ['workers','services','types','sizes','rates','entries','payments'].forEach(function(k){ if (!Array.isArray(state[k])) state[k] = []; });
   session = (state.session && typeof state.session === 'object') ? state.session : { type: null, workerId: null };
@@ -138,12 +147,43 @@ function init() {
   if (refs.reportTo) refs.reportTo.value = monthEndISO(t);
   if (refs.workerStatementFrom) refs.workerStatementFrom.value = monthStartISO(t);
   if (refs.workerStatementTo) refs.workerStatementTo.value = monthEndISO(t);
-  saveState();
+}
+
+function finishInit() {
+  normalizeState();
   bindEvents();
   updateDateBadges();
   resetLoginForm();
-  initJsonBackup();
-  restoreSession();
+  if (refs.migrateLocalBtn) refs.migrateLocalBtn.style.display = dbEnabled() ? '' : 'none';
+  initJsonBackup().then(function(restoredFromFile){
+    if (restoredFromFile) {
+      normalizeState();
+    }
+    if (!dbEnabled()) saveState();
+    return restoreSession();
+  }).catch(function(){
+    if (!dbEnabled()) saveState();
+    return restoreSession();
+  }).finally(function(){
+    updateBackupBanner();
+  });
+}
+
+function init() {
+  cacheRefs();
+  state = loadState();
+  if (dbEnabled()) {
+    // In DB mode local cache is only a fallback; real source is Supabase after login.
+    // Keep the original local snapshot before any cloud data overwrites it.
+    preserveLocalMigrationSource();
+    finishInit();
+    return;
+  }
+  restoreFromIdbSnapshotIfMissing().then(function(restored){
+    if (restored) console.info('Restored data from internal snapshot.');
+  }).catch(function(){}).finally(function(){
+    finishInit();
+  });
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

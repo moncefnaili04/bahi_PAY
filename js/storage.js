@@ -6,6 +6,7 @@
 /* js/storage.js - الحالة والتخزين والأدوات المشتركة. عدّل هنا لمنطق البيانات/الحسابات. */
 
 var STORAGE_KEY = 'production_payroll_v2';
+var MIGRATION_SOURCE_KEY = 'bahi_pay_migration_source';
 var refs = {};
 var state = null;
 var session = { type: null, workerId: null };
@@ -17,8 +18,16 @@ var backupWriteChain = Promise.resolve();
 var backupReady = false;
 var backupBannerDismissed = false;
 var localStorageBlocked = false;
+var loadedFromStorage = false;
 var BACKUP_DB = 'bahi_pay_backup';
 var BACKUP_STORE = 'handles';
+var BACKUP_STATE_KEY = 'stateSnapshot';
+
+function dbEnabled() { return !!(window.DB && window.DB.enabled && window.DB.enabled()); }
+function cloudMisconfigured() { return !!(window.SUPABASE_CONFIG_PRESENT && !window.SUPABASE_CONFIGURED); }
+var USE_DB = dbEnabled();
+var cloudReady = false;
+var cloudSyncStatus = '';
 
 var S = {
   currency: '\u062F\u062C',
@@ -204,24 +213,109 @@ function writeLocalSnapshot(json) {
 function loadState() {
   try {
     var raw = readLocalSnapshot();
-    if (!raw) { var d = defaultState(); writeLocalSnapshot(JSON.stringify(d)); return d; }
+    if (!raw) { loadedFromStorage = false; var d = defaultState(); writeLocalSnapshot(JSON.stringify(d)); return d; }
     var parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') throw new Error('bad');
     parsed.settings = Object.assign({ companyName: S.company, currency: S.currency, adminPin: '1234' }, parsed.settings || {});
     ['workers','services','types','sizes','rates','entries','payments'].forEach(function(k){ if(!Array.isArray(parsed[k])) parsed[k]=[]; });
     if (!parsed.session) parsed.session = { type: null, workerId: null };
+    loadedFromStorage = true;
     return parsed;
   } catch (e) {
+    loadedFromStorage = false;
     var d2 = defaultState();
     writeLocalSnapshot(JSON.stringify(d2));
     return d2;
   }
 }
+function countStateRecords(s) {
+  if (!s) return 0;
+  return ['workers','services','types','sizes','rates','entries','payments'].reduce(function(total, key){
+    return total + (Array.isArray(s[key]) ? s[key].length : 0);
+  }, 0);
+}
+function preserveLocalMigrationSource() {
+  if (!dbEnabled()) return false;
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    var parsed = JSON.parse(raw);
+    if (!parsed || !isMeaningfulState(parsed)) return false;
+    var existing = null;
+    try {
+      var old = localStorage.getItem(MIGRATION_SOURCE_KEY);
+      if (old) existing = JSON.parse(old);
+    } catch (e) { existing = null; }
+    if (existing && isMeaningfulState(existing) && countStateRecords(existing) >= countStateRecords(parsed)) return false;
+    localStorage.setItem(MIGRATION_SOURCE_KEY, JSON.stringify(parsed));
+    return true;
+  } catch (e) {
+    console.warn('Preserve local migration source failed:', e);
+    return false;
+  }
+}
+function getLocalMigrationSource() {
+  try {
+    var raw = localStorage.getItem(MIGRATION_SOURCE_KEY) || localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && Array.isArray(parsed.workers)) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
 function saveState() {
   state.session = session;
-  writeLocalSnapshot(JSON.stringify(state));
-  scheduleJsonBackup();
+  var json = JSON.stringify(state);
+  writeLocalSnapshot(json);
+  if (!dbEnabled()) saveIdbSnapshot(json);
+  if (!dbEnabled()) scheduleJsonBackup();
   updateBackupBanner();
+}
+
+function cacheStateLocal() {
+  try {
+    state.session = session;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) { /* ignore */ }
+}
+
+function saveIdbSnapshot(json) {
+  if (!window.indexedDB) return;
+  openBackupDb().then(function(db){
+    var tx = db.transaction(BACKUP_STORE, 'readwrite');
+    tx.objectStore(BACKUP_STORE).put(json, BACKUP_STATE_KEY);
+  }).catch(function(){});
+}
+function getIdbSnapshot() {
+  if (!window.indexedDB) return Promise.resolve(null);
+  return openBackupDb().then(function(db){
+    return new Promise(function(resolve, reject){
+      var tx = db.transaction(BACKUP_STORE, 'readonly');
+      var req = tx.objectStore(BACKUP_STORE).get(BACKUP_STATE_KEY);
+      req.onsuccess = function(){ resolve(req.result || null); };
+      req.onerror = function(){ reject(req.error); };
+    });
+  });
+}
+function restoreFromIdbSnapshotIfMissing() {
+  if (loadedFromStorage) return Promise.resolve(false);
+  return getIdbSnapshot().then(function(raw){
+    if (!raw || typeof raw !== 'string') return false;
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return false;
+    parsed.settings = Object.assign({ companyName: S.company, currency: S.currency, adminPin: '1234' }, parsed.settings || {});
+    ['workers','services','types','sizes','rates','entries','payments'].forEach(function(k){ if(!Array.isArray(parsed[k])) parsed[k]=[]; });
+    if (!parsed.session) parsed.session = { type: null, workerId: null };
+    state = parsed;
+    session = (state.session && typeof state.session === 'object') ? state.session : { type: null, workerId: null };
+    writeLocalSnapshot(JSON.stringify(state));
+    loadedFromStorage = true;
+    return true;
+  }).catch(function(err){
+    console.warn('IDB snapshot restore failed:', err);
+    return false;
+  });
 }
 
 // ---------- JSON file backup (File System Access API) ----------
@@ -270,6 +364,26 @@ function backupPermission(handle) {
 }
 function updateBackupStatus() {
   if (!refs.backupStatus) return;
+  if (cloudMisconfigured()) {
+    refs.backupStatus.textContent = window.SUPABASE_CLIENT_ERROR || 'إعداد Supabase غير مكتمل.';
+    refs.backupStatus.className = 'field-hint backup-status is-warn';
+    if (refs.chooseBackupBtn) refs.chooseBackupBtn.textContent = 'مزامنة من Supabase';
+    if (refs.backupNowBtn) refs.backupNowBtn.textContent = 'إعادة تحميل البيانات';
+    if (refs.disableBackupBtn) refs.disableBackupBtn.textContent = 'فصل الجلسة المحلية';
+    updateBackupBanner();
+    return;
+  }
+  if (dbEnabled()) {
+    refs.backupStatus.textContent = cloudReady ? ('متصل بقاعدة البيانات. البيانات مشتركة بين الأجهزة. ' + (cloudSyncStatus || '')) : 'Supabase غير مضبوط بعد. ضع رابط المشروع والمفتاح في js/supabase-config.js ثم أعد تحميل الصفحة.';
+    refs.backupStatus.className = 'field-hint backup-status ' + (cloudReady ? 'is-on' : 'is-warn');
+    if (refs.disableBackupBtn) refs.disableBackupBtn.disabled = false;
+    if (refs.backupNowBtn) refs.backupNowBtn.disabled = !cloudReady;
+    if (refs.chooseBackupBtn) refs.chooseBackupBtn.textContent = 'مزامنة من Supabase';
+    if (refs.backupNowBtn) refs.backupNowBtn.textContent = 'إعادة تحميل البيانات';
+    if (refs.disableBackupBtn) refs.disableBackupBtn.textContent = 'فصل الجلسة المحلية';
+    updateBackupBanner();
+    return;
+  }
   var text = S.backupNotLinked;
   var cls = 'field-hint backup-status';
   if (backupHandle) {
@@ -285,16 +399,63 @@ function updateBackupStatus() {
 }
 function updateBackupBanner() {
   if (!refs.backupBanner) return;
-  var show = !backupReady && !backupBannerDismissed && (session.type === 'admin' || localStorageBlocked);
+  if (cloudMisconfigured()) {
+    if (backupBannerDismissed) { refs.backupBanner.style.display = 'none'; return; }
+    refs.backupBanner.style.display = '';
+    if (refs.backupBannerTitle) refs.backupBannerTitle.textContent = 'Supabase غير جاهز';
+    if (refs.backupBannerText) refs.backupBannerText.textContent = (window.SUPABASE_CLIENT_ERROR || 'أكمل إعداد Supabase.') + ' الوضع المحلي (JSON) يعمل مؤقتاً حتى يكتمل الربط.';
+    if (refs.bannerBackupBtn) { refs.bannerBackupBtn.textContent = 'إعادة المحاولة'; refs.bannerBackupBtn.style.display = ''; }
+    if (refs.bannerBackupLaterBtn) { refs.bannerBackupLaterBtn.textContent = 'لاحقاً'; refs.bannerBackupLaterBtn.style.display = ''; }
+    return;
+  }
+  if (dbEnabled()) {
+    var showDb = !cloudReady;
+    refs.backupBanner.style.display = showDb ? '' : 'none';
+    if (!showDb) return;
+    if (refs.backupBannerTitle) refs.backupBannerTitle.textContent = 'قاعدة البيانات غير مفعّلة';
+    if (refs.backupBannerText) refs.backupBannerText.textContent = 'ضع SUPABASE_URL و SUPABASE_ANON_KEY في ملف js/supabase-config.js ثم أعد تحميل المنصة. بعد ذلك ستصبح البيانات مشتركة بين المدير والعمال على كل الأجهزة.';
+    if (refs.bannerBackupBtn) { refs.bannerBackupBtn.textContent = 'إعادة المحاولة'; refs.bannerBackupBtn.style.display = ''; }
+    if (refs.bannerBackupLaterBtn) refs.bannerBackupLaterBtn.style.display = 'none';
+    return;
+  }
+  if (refs.backupBannerTitle) refs.backupBannerTitle.textContent = 'فعّل الحفظ التلقائي في ملف JSON';
+  if (refs.bannerBackupBtn) { refs.bannerBackupBtn.textContent = 'اختيار ملف JSON'; refs.bannerBackupBtn.style.display = ''; }
+  if (refs.bannerBackupLaterBtn) { refs.bannerBackupLaterBtn.textContent = 'لاحقاً'; refs.bannerBackupLaterBtn.style.display = ''; }
+  var show = !backupReady && !backupBannerDismissed;
   refs.backupBanner.style.display = show ? '' : 'none';
   if (!show || !refs.backupBannerText) return;
   if (backupHandle) {
     refs.backupBannerText.textContent = 'ملف JSON مرتبط، لكن المتصفح يحتاج إذن الكتابة من جديد. اضغط الزر لتفعيل الحفظ التلقائي.';
-  } else if (localStorageBlocked) {
-    refs.backupBannerText.textContent = 'المتصفح يمنع الحفظ المحلي. اختر ملف JSON الآن ليتم حفظ كل تعديل تلقائياً وعدم فقدان البيانات.';
   } else {
-    refs.backupBannerText.textContent = 'اختر ملف JSON مرة واحدة، وسيتم حفظ كل تعديل تلقائياً في هذا الملف حتى بعد تحديث المتصفح.';
+    refs.backupBannerText.textContent = 'اضغط «اختيار ملف JSON» مرة واحدة فقط. بعد ذلك أي تعديل (إضافة عامل، إدخال، مصروف...) يُحفظ تلقائياً داخل هذا الملف ولن تضيع البيانات بعد تحديث المتصفح.';
   }
+}
+function readJsonBackupFile() {
+  if (!backupHandle || typeof backupHandle.getFile !== 'function') return Promise.resolve(null);
+  return backupHandle.getFile().then(function(file){ return file.text(); }).then(function(text){
+    if (!text || !text.trim()) return null;
+    var parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object') return null;
+    parsed.settings = Object.assign({ companyName: S.company, currency: S.currency, adminPin: '1234' }, parsed.settings || {});
+    ['workers','services','types','sizes','rates','entries','payments'].forEach(function(k){ if(!Array.isArray(parsed[k])) parsed[k]=[]; });
+    if (!parsed.session) parsed.session = { type: null, workerId: null };
+    return parsed;
+  }).catch(function(err){
+    console.warn('JSON backup read failed:', err);
+    return null;
+  });
+}
+function isMeaningfulState(s) {
+  if (!s) return false;
+  return (s.workers && s.workers.length) || (s.entries && s.entries.length) || (s.payments && s.payments.length) || (s.rates && s.rates.length > 0);
+}
+function applyRestoredState(parsed) {
+  state = parsed;
+  session = (state.session && typeof state.session === 'object') ? state.session : { type: null, workerId: null };
+  if (!session.type) session = { type: null, workerId: null };
+  normalizeState();
+  writeLocalSnapshot(JSON.stringify(state));
+  saveIdbSnapshot(JSON.stringify(state));
 }
 function writeJsonBackup(requestPermission) {
   if (!backupHandle || !state) return Promise.resolve(false);
@@ -323,17 +484,30 @@ function scheduleJsonBackup() {
   }, 700);
 }
 function initJsonBackup() {
-  if (!window.indexedDB) { updateBackupStatus(); return; }
-  getStoredBackupHandle().then(function(handle){
+  if (dbEnabled()) { updateBackupStatus(); updateBackupBanner(); return Promise.resolve(false); }
+  if (!window.indexedDB) { updateBackupStatus(); updateBackupBanner(); return Promise.resolve(false); }
+  return getStoredBackupHandle().then(function(handle){
     backupHandle = handle || null;
-    if (!backupHandle) { updateBackupStatus(); return null; }
+    if (!backupHandle) { updateBackupStatus(); updateBackupBanner(); return false; }
     return backupPermission(backupHandle).then(function(perm){
       backupReady = perm === 'granted';
       updateBackupStatus();
+      if (!backupReady) return false;
+      return readJsonBackupFile().then(function(parsed){
+        if (parsed && (!loadedFromStorage || (!isMeaningfulState(state) && isMeaningfulState(parsed)))) {
+          applyRestoredState(parsed);
+          return true;
+        }
+        // file exists but is empty/default and we have real data -> write ours
+        if (state && isMeaningfulState(state)) { writeJsonBackup(false); }
+        return false;
+      });
     });
   }).catch(function(err){
     console.warn('JSON backup init failed:', err);
     updateBackupStatus();
+    updateBackupBanner();
+    return false;
   });
 }
 function resumeJsonBackup(requestPermission) {
@@ -348,19 +522,34 @@ function resumeJsonBackup(requestPermission) {
       backupReady = false; updateBackupStatus(); updateBackupBanner(); return false;
     }
     backupReady = true; updateBackupStatus(); updateBackupBanner();
-    return writeJsonBackup(false);
+    return readJsonBackupFile().then(function(parsed){
+      if (parsed && (!loadedFromStorage || (!isMeaningfulState(state) && isMeaningfulState(parsed)))) {
+        applyRestoredState(parsed);
+        renderAdminAll();
+        if (session.type === 'worker') renderWorkerView();
+      }
+      return writeJsonBackup(false);
+    });
   }).catch(function(err){
     console.warn('JSON backup resume failed:', err);
     backupReady = false; updateBackupStatus(); updateBackupBanner(); return false;
   });
 }
 function enableJsonBackup() {
+  if (dbEnabled()) { refreshFromCloud(true); return; }
   if (!window.showSaveFilePicker) { showToast(S.backupUnsupported, 'error'); return; }
-  if (backupHandle && typeof backupHandle.requestPermission === 'function') {
-    backupHandle.requestPermission({ mode: 'readwrite' }).then(function(perm){
+  if (backupHandle) {
+    backupHandle.requestPermission && backupHandle.requestPermission({ mode: 'readwrite' }).then(function(perm){
       if (perm === 'granted') {
         backupReady = true; updateBackupStatus(); updateBackupBanner();
-        return writeJsonBackup(false).then(function(ok){
+        return readJsonBackupFile().then(function(parsed){
+          if (parsed && (!loadedFromStorage || (!isMeaningfulState(state) && isMeaningfulState(parsed)))) {
+            applyRestoredState(parsed);
+            renderAdminAll();
+            if (session.type === 'worker') renderWorkerView();
+          }
+          return writeJsonBackup(false);
+        }).then(function(ok){
           showToast(ok ? S.backupActive : S.backupFail, ok ? 'success' : 'error');
         });
       }
@@ -393,10 +582,15 @@ function chooseJsonBackupFile() {
   });
 }
 function saveJsonBackupNow() {
+  if (dbEnabled()) { refreshFromCloud(true); return; }
   if (!backupHandle) { showToast(S.backupNotLinked, 'error'); return; }
   writeJsonBackup(true).then(function(ok){ showToast(ok ? S.backupSaved : S.backupFail, ok ? 'success' : 'error'); });
 }
 function disableJsonBackup() {
+  if (dbEnabled()) {
+    logout().catch(function(){});
+    return;
+  }
   clearStoredBackupHandle().catch(function(){});
   backupHandle = null; backupReady = false; backupBannerDismissed = false; updateBackupStatus();
   showToast(S.backupUnlinked, 'success');
@@ -423,7 +617,7 @@ function cacheRefs() {
     'reportCompanyName','reportMetaLine','reportGeneratedAt','reportStatCount','reportStatQty','reportStatTotal','reportStatPaid','reportStatAdvances','reportStatBalance',
     'reportSummaryBody','reportSummaryEmpty','reportDetailsBody','reportDetailsEmpty','reportPaymentsBody','reportPaymentsEmpty',
     'addPaymentBtn','paymentsWorkerFilter','paymentsTableBody','paymentsTableEmpty',
-    'settingsForm','settingCompanyName','settingCurrency','settingAdminPin','settingAdminPinConfirm','settingsError','backupBanner','backupBannerText','bannerBackupBtn','bannerBackupLaterBtn','chooseBackupBtn','backupNowBtn','disableBackupBtn','backupStatus','exportDataBtn','importDataInput','resetDataBtn',
+    'settingsForm','settingCompanyName','settingCurrency','settingAdminPin','settingAdminPinConfirm','settingsError','backupBanner','backupBannerTitle','backupBannerText','bannerBackupBtn','bannerBackupLaterBtn','chooseBackupBtn','backupNowBtn','disableBackupBtn','backupStatus','migrateLocalBtn','exportDataBtn','importDataInput','resetDataBtn',
     'workerModal','workerForm','workerModalTitle','workerId','workerName','workerRole','workerUsername','workerPassword','workerActive','workerFormError',
     'rateModal','rateForm','rateModalTitle','rateId','rateService','rateType','rateSize','rateUnitPrice','rateActive','rateFormError',
     'entryModal','entryForm','entryModalTitle','entryId','entryWorker','entryDate','entryService','entryType','entrySize','entryQty','entryUnitPrice','entryNote','entryTotalPreview','entryPreviewNote','entryFormError',
@@ -563,10 +757,78 @@ function findWorkerForLogin(username) {
 
 function getSessionWorker() { if (session.type !== 'worker' || !session.workerId) return null; return getWorker(session.workerId); }
 
-function handleLogin() {
+async function loadCloudState() {
+  var data = await window.DB.fetchAll();
+  data.session = { type: session.type, workerId: session.workerId };
+  state = Object.assign(defaultState(), data);
+  normalizeState();
+  cloudReady = true;
+  cloudSyncStatus = 'آخر تحديث: ' + new Date().toLocaleTimeString('ar-DZ');
+  cacheStateLocal();
+  updateBackupStatus();
+  return state;
+}
+
+async function refreshFromCloud(showToastMsg) {
+  if (!dbEnabled()) { updateBackupStatus(); return; }
+  try {
+    await loadCloudState();
+    if (session.type === 'admin') renderAdminAll();
+    else if (session.type === 'worker') renderWorkerView();
+    if (showToastMsg) showToast('تم تحديث البيانات من قاعدة البيانات.', 'success');
+  } catch (e) {
+    console.error(e);
+    showToast('تعذر تحميل البيانات من Supabase: ' + window.DB.errMsg(e, ''), 'error');
+  }
+}
+
+function setSessionFromProfile(profile) {
+  if (!profile) { session = { type: null, workerId: null }; return; }
+  if (profile.role === 'admin') session = { type: 'admin', workerId: null };
+  else if (profile.role === 'worker') session = { type: 'worker', workerId: profile.worker_id || profile.workerId || null };
+  else session = { type: null, workerId: null };
+}
+
+async function handleLogin() {
   var username = (refs.loginUser.value || '').trim();
   var pass = (refs.loginPass.value || '').trim();
   if (!username || !pass) { showFormError(refs.loginError, S.badWorkerLogin); return; }
+
+  if (dbEnabled()) {
+    showFormError(refs.loginError, '');
+    refs.loginBtn.disabled = true;
+    refs.loginBtn.textContent = 'جارٍ تسجيل الدخول...';
+    try {
+      await window.DB.signIn(username, pass);
+      var profile = await window.DB.getProfile();
+      if (!profile) throw new Error('لم يتم العثور على حساب هذا المستخدم.');
+      await loadCloudState();
+      setSessionFromProfile(profile);
+      cacheStateLocal();
+      refs.loginPass.value = '';
+      if (session.type === 'admin') { renderAdminAll(); setView('admin'); }
+      else {
+        var w = getSessionWorker();
+        if (!w) throw new Error('حساب العامل غير مرتبط بسجل عامل.');
+        if (!w.active) throw new Error(S.accountOff);
+        renderWorkerView(); setView('worker');
+      }
+    } catch (e) {
+      console.error(e);
+      var msg = window.DB.errMsg(e, S.badWorkerLogin);
+      if (/Invalid login credentials/i.test(msg)) msg = (normalizeName(username) === 'admin') ? S.badAdminLogin : S.badWorkerLogin;
+      if (normalizeName(username) === 'admin' && /لم يتم العثور على حساب هذا المستخدم/.test(msg)) {
+        msg = 'لم يكتمل إعداد حساب المدير في Supabase. نفّذ خطوة bootstrap_admin الموضحة في README.';
+      }
+      showFormError(refs.loginError, msg);
+      session = { type: null, workerId: null };
+      try { await window.DB.signOut(); } catch (_) {}
+    } finally {
+      refs.loginBtn.disabled = false;
+      refs.loginBtn.textContent = 'تسجيل الدخول';
+    }
+    return;
+  }
 
   if (normalizeName(username) === 'admin') {
     var real = (state.settings && state.settings.adminPin) ? String(state.settings.adminPin) : '1234';
@@ -592,20 +854,54 @@ function handleLogin() {
   setView('worker');
 }
 
-function logout() {
+async function logout() {
   session = { type: null, workerId: null };
-  saveState();
+  if (dbEnabled()) {
+    try { await window.DB.signOut(); } catch (e) { console.warn(e); }
+    cacheStateLocal();
+  } else {
+    saveState();
+  }
   closeAllModals();
   closeAdminSidebar();
   resetLoginForm();
   setView('login');
 }
 
-function restoreSession() {
+async function restoreSession() {
+  if (dbEnabled()) {
+    try {
+      var sess = await window.DB.getSession();
+      if (!sess) { session = { type: null, workerId: null }; setView('login'); return; }
+      var profile = await window.DB.getProfile();
+      if (!profile) { await window.DB.signOut(); session = { type: null, workerId: null }; setView('login'); return; }
+      await loadCloudState();
+      setSessionFromProfile(profile);
+      cacheStateLocal();
+      if (session.type === 'admin') { renderAdminAll(); setView('admin'); return; }
+      if (session.type === 'worker') {
+        var w = getSessionWorker();
+        if (w && w.active) { renderWorkerView(); setView('worker'); return; }
+      }
+      await window.DB.signOut();
+      session = { type:null, workerId:null };
+      setView('login');
+      return;
+    } catch (e) {
+      console.error('restoreSession cloud error', e);
+      cloudReady = false;
+      session = { type: null, workerId: null };
+      updateBackupStatus();
+      setView('login');
+      showToast('تعذر الاتصال بقاعدة البيانات. تحقق من الإعدادات أو الإنترنت.', 'error');
+      return;
+    }
+  }
+
   if (session.type === 'admin') { renderAdminAll(); setView('admin'); return; }
   if (session.type === 'worker') {
-    var w = getSessionWorker();
-    if (w && w.active) { renderWorkerView(); setView('worker'); return; }
+    var w2 = getSessionWorker();
+    if (w2 && w2.active) { renderWorkerView(); setView('worker'); return; }
     session = { type: null, workerId: null }; saveState();
   }
   setView('login');
