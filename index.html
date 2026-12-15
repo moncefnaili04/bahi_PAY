@@ -234,12 +234,12 @@
           <div id="backupBanner" class="backup-banner no-print" style="display:none;">
             <div class="backup-banner-icon" aria-hidden="true">⚠</div>
             <div class="backup-banner-body">
-              <p class="backup-banner-title">احمِ بياناتك من الفقدان</p>
-              <p id="backupBannerText" class="backup-banner-text">اختر ملف JSON مرة واحدة، وسيتم حفظ كل تعديل تلقائياً في هذا الملف حتى بعد تحديث المتصفح.</p>
+              <p class="backup-banner-title" id="backupBannerTitle">فعّل الحفظ التلقائي في ملف JSON</p>
+              <p id="backupBannerText" class="backup-banner-text">اضغط «اختيار ملف JSON» مرة واحدة فقط. بعد ذلك أي تعديل يُحفظ تلقائياً داخل هذا الملف ولن تضيع البيانات بعد تحديث المتصفح.</p>
             </div>
             <div class="backup-banner-actions">
-              <button id="bannerBackupBtn" class="btn btn-primary btn-sm" type="button">اختيار ملف JSON وتفعيل الحفظ</button>
-              <button id="bannerBackupLaterBtn" class="btn btn-ghost btn-sm" type="button">إخفاء</button>
+              <button id="bannerBackupBtn" class="btn btn-primary btn-sm" type="button">اختيار ملف JSON</button>
+              <button id="bannerBackupLaterBtn" class="btn btn-ghost btn-sm" type="button">لاحقاً</button>
             </div>
           </div>
 
@@ -420,12 +420,14 @@
               <div class="panel-header"><div><p class="panel-kicker">البيانات</p><h2 class="panel-title">ملف JSON وحفظ البيانات</h2><p class="panel-sub">اربط ملف JSON ليتم تحديثه تلقائياً بعد كل تعديل، أو صدّر نسخة يدوية واستعدها لاحقاً.</p></div></div>
               <div class="panel-body">
                 <div class="data-actions">
-                  <button id="chooseBackupBtn" class="btn btn-primary" type="button">ربط ملف JSON للحفظ التلقائي</button>
+                  <button id="chooseBackupBtn" class="btn btn-primary" type="button">اختيار ملف JSON للحفظ التلقائي</button>
                   <button id="backupNowBtn" class="btn btn-secondary" type="button">حفظ الآن</button>
                   <button id="disableBackupBtn" class="btn btn-ghost" type="button">فصل الملف</button>
                 </div>
-                <p id="backupStatus" class="field-hint backup-status" style="margin-top:10px;">لم يتم ربط ملف حفظ تلقائي بعد.</p>
+                <p id="backupStatus" class="field-hint backup-status" style="margin-top:10px;">لم يتم اختيار ملف JSON بعد.</p>
+                <p class="field-hint" style="margin-top:8px;">بعد اختيار الملف مرة واحدة، كل إضافة/تعديل/حذف يُحفظ تلقائياً فيه. عند إعادة فتح المنصة قد يطلب المتصفح إذن الوصول للملف — اضغط الزر نفسه لتفعيل الحفظ.</p>
                 <div class="data-actions" style="margin-top:16px; padding-top:16px; border-top:1px solid var(--line-light);">
+                  <button id="migrateLocalBtn" class="btn btn-primary" type="button" style="display:none;">رفع البيانات المحلية إلى Supabase</button>
                   <button id="exportDataBtn" class="btn btn-secondary" type="button">تصدير نسخة JSON</button>
                   <label class="btn btn-secondary file-btn" style="margin:0;">استيراد نسخة JSON<input id="importDataInput" type="file" accept="application/json,.json" style="display:none;" /></label>
                   <button id="resetDataBtn" class="btn btn-danger-soft" type="button">إعادة تعيين البيانات</button>
@@ -541,6 +543,10 @@
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <!-- JS split by responsibility: edit only the file you need -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/supabase.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/worker.js"></script>
   <script src="js/admin.js"></script>
